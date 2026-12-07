@@ -34,16 +34,17 @@ void checkStageRestrictions(
     WitnessTable* witnessTable,
     SourceLoc conformanceLoc);
 
-/// Checks portable stage record types and diagnoses repeated entries in a schema section.
-void checkAssociatedType(
-    SemanticsVisitor* visitor,
-    Type* satisfyingType,
+/// Diagnoses repeated program types in a checked schema section.
+void diagnoseDuplicateSchemaEntries(
+    ASTBuilder* astBuilder,
+    DiagnosticSink* sink,
+    Type* entryListType,
     AssocTypeDecl* associatedTypeRequirement,
-    Type* ownerType,
+    Type* schemaType,
     SourceLoc satisfyingDeclLoc);
 
 /// Checks whether the variable's storage, parameter direction, and initializer allow an RT input.
-void diagnoseInvalidVariableType(SemanticsVisitor* visitor, VarDeclBase* varDecl);
+void diagnoseInvalidVariableType(DiagnosticSink* sink, VarDeclBase* varDecl);
 
 /// Diagnoses restricted RT types used as function results.
 void diagnoseInvalidReturnType(DiagnosticSink* sink, CallableDecl* decl);

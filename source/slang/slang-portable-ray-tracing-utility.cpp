@@ -20,8 +20,7 @@ namespace PortableRT
 // later target lowering.
 // Ordinary interfaces, associated-type constraints, overload resolution, and capability inference
 // remain in the normal checker. Their call sites delegate here for the additional rules:
-// stage types and inputs, record types, stage selection, schema entry uniqueness, and native
-// entry signatures.
+// stage types and inputs, stage selection, schema entry uniqueness, and native entry signatures.
 // Each rule below states its example and the representation or API contract it preserves.
 //
 // Schemas, lists, and hit groups are ordinary values. Empty payloads are ordinary payloads.
@@ -101,9 +100,9 @@ static void _checkStageImplementationType(
 
 // Returns the section name for a structural schema requirement used in duplicate-entry diagnostics,
 // or null for other associated-type requirements.
-static const char* _getSchemaSectionName(KnownBuiltinDeclName role)
+static const char* _getSchemaSectionName(AssocTypeDecl* requirement)
 {
-    switch (role)
+    switch (_getBuiltin(requirement))
     {
     case KnownBuiltinDeclName::RayTracingProgramHitGroups:
         return "hit-group";
@@ -380,8 +379,7 @@ FunctionDeclBase* getStageInvokeRequirement(InterfaceDecl* interfaceDecl)
 
 Type* getStageInputContextType(Type* inputType)
 {
-    auto type = as<DeclRefType>(unwrapModifiedType(inputType));
-    auto declRef = type ? type->getDeclRef().as<AggTypeDecl>() : DeclRef<AggTypeDecl>();
+    auto declRef = isDeclRefTypeOf<AggTypeDecl>(unwrapModifiedType(inputType));
     if (!declRef || getStageInputKind(declRef.getDecl()) == Stage::Unknown)
         return nullptr;
     auto generic = as<GenericDecl>(declRef.getDecl()->parentDecl);
@@ -405,13 +403,15 @@ Type* getStageInputContextType(Type* inputType)
 // The inheritance facet already contains the exact witness to that declaring interface.
 // Preserve its canonical lookup, rather than rebuilding a substitution or assuming an order
 // for interface requirements. Binding reflection and AST-to-IR lowering use the same result.
-static Type* _tryGetAssociatedType(
-    SharedSemanticsContext* shared,
+Type* getAssociatedType(
+    Linkage* linkage,
     ASTBuilder* astBuilder,
     Type* owner,
     KnownBuiltinDeclName role)
 {
-    for (auto facet : shared->getInheritanceInfo(owner).facets)
+    auto sharedSemantics = linkage->getSemanticsForReflection();
+    SemanticsVisitor visitor{SemanticsContext(sharedSemantics)};
+    for (auto facet : visitor.getShared()->getInheritanceInfo(owner).facets)
     {
         auto interfaceDecl = facet->origin.declRef.as<InterfaceDecl>();
         if (!interfaceDecl)
@@ -425,58 +425,7 @@ static Type* _tryGetAssociatedType(
                     astBuilder->getLookupDeclRef(facet->subtypeWitness, requirement));
         }
     }
-    return nullptr;
-}
-
-static bool _diagnoseConstantBufferRecord(
-    SemanticsVisitor* visitor,
-    Type* recordType,
-    SourceLoc location)
-{
-    Type* resolvedType = nullptr;
-    if (visitor->ensureConcreteConformanceEndpoint(recordType, resolvedType) !=
-            SemanticsVisitor::RequirementLookupStatus::Found ||
-        !as<ConstantBufferType>(unwrapModifiedType(resolvedType)))
-        return false;
-    visitor->diagnoseOnce(Diagnostics::InvalidRayTracingRecordConstantBuffer{.location = location});
-    return true;
-}
-
-static bool _diagnoseContextRecord(SemanticsVisitor* visitor, Type* context, SourceLoc location)
-{
-    Type* resolvedContext = nullptr;
-    if (visitor->ensureConcreteConformanceEndpoint(context, resolvedContext) !=
-        SemanticsVisitor::RequirementLookupStatus::Found)
-        return false;
-    auto record = _tryGetAssociatedType(
-        visitor->getShared(),
-        visitor->getASTBuilder(),
-        resolvedContext,
-        KnownBuiltinDeclName::RayTracingContextRecord);
-    return record && _diagnoseConstantBufferRecord(visitor, record, location);
-}
-
-static void _checkSpecializedContextRecord(
-    SemanticsVisitor* visitor,
-    Type* context,
-    SourceLoc location)
-{
-    auto type = context->getCanonicalType();
-    auto decl = isDeclRefTypeOf<AggTypeDecl>(type);
-    if (decl && SubstitutionSet(decl).findGenericAppDeclRef())
-        _diagnoseContextRecord(visitor, type, location);
-}
-
-Type* getAssociatedType(
-    Linkage* linkage,
-    ASTBuilder* astBuilder,
-    Type* owner,
-    KnownBuiltinDeclName role)
-{
-    auto result =
-        _tryGetAssociatedType(linkage->getSemanticsForReflection(), astBuilder, owner, role);
-    SLANG_RELEASE_ASSERT(result);
-    return result;
+    SLANG_UNEXPECTED("portable ray-tracing contract is missing its associated-type role");
 }
 
 // Returns the checked list's type pack for duplicate-entry checking, without reparsing
@@ -1121,17 +1070,6 @@ DeclRef<FuncDecl> findEntryPointByName(
         return DeclRef<FuncDecl>();
     }
 
-    // An entry name such as Miss<MaterialBuffer> can supply the first concrete record type.
-    if (SubstitutionSet(stageTypeDeclRef).findGenericAppDeclRef())
-    {
-        for (auto parameter : getParameters(visitor.getASTBuilder(), invokeMethod))
-        {
-            auto context = getStageInputContextType(getType(visitor.getASTBuilder(), parameter));
-            if (context && _diagnoseContextRecord(&visitor, context, stageTypeDeclRef.getLoc()))
-                return DeclRef<FuncDecl>();
-        }
-    }
-
     // Selecting an IMissShader implementation gives this entry a portable_miss profile.
     // Its public stage is still Miss, but capability checks must use the portable contract
     // instead of the native miss contract, which excludes Metal. Keep any requested version.
@@ -1175,33 +1113,20 @@ void checkStageRestrictions(
     _checkStageImplementationType(visitor, witnessTable->witnessedType, conformanceLoc);
 }
 
-void checkAssociatedType(
-    SemanticsVisitor* visitor,
-    Type* satisfyingType,
+void diagnoseDuplicateSchemaEntries(
+    ASTBuilder* astBuilder,
+    DiagnosticSink* sink,
+    Type* entryListType,
     AssocTypeDecl* associatedTypeRequirement,
-    Type* ownerType,
+    Type* schemaType,
     SourceLoc satisfyingDeclLoc)
 {
-    auto role = _getBuiltin(associatedTypeRequirement);
-    if (role == KnownBuiltinDeclName::RayTracingContextRecord)
-    {
-        _diagnoseConstantBufferRecord(visitor, satisfyingType, satisfyingDeclLoc);
-        return;
-    }
-    if (role == KnownBuiltinDeclName::RayTracingStageContext ||
-        role == KnownBuiltinDeclName::RayTracingHitGroupContext)
-    {
-        // A context can declare Record = T. Its stage or hit group can be the first place
-        // T is known, e.g. Context = MaterialContext<ConstantBuffer<Material>>.
-        _checkSpecializedContextRecord(visitor, satisfyingType, satisfyingDeclLoc);
-        return;
-    }
 
-    auto sectionName = _getSchemaSectionName(role);
+    auto sectionName = _getSchemaSectionName(associatedTypeRequirement);
     if (!sectionName)
         return;
 
-    SLANG_RELEASE_ASSERT(satisfyingType && ownerType);
+    SLANG_RELEASE_ASSERT(entryListType && schemaType);
 
     // Consider this example:
     //
@@ -1216,35 +1141,19 @@ void checkAssociatedType(
     //
     // Canonical AST identity makes aliases name the same entry without reconstructing or
     // structurally comparing types here.
-    auto entries = _getEntryTypes(visitor->getASTBuilder(), satisfyingType->getCanonicalType());
+    auto entries = _getEntryTypes(astBuilder, entryListType->getCanonicalType());
     HashSet<Type*> seenEntries;
     for (Index i = 0; i < entries->getTypeCount(); ++i)
     {
         auto entryType = entries->getElementType(i)->getCanonicalType();
-        if (!seenEntries.add(entryType))
-        {
-            visitor->getSink()->diagnose(Diagnostics::DuplicateStructuralRayTracingEntry{
-                .section = sectionName,
-                .entry = entryType,
-                .schema = ownerType->getCanonicalType(),
-                .location = satisfyingDeclLoc});
+        if (seenEntries.add(entryType))
             continue;
-        }
 
-        // A list such as MissShaderList<Miss<MaterialBuffer>> specializes its stage here.
-        auto entry = isDeclRefTypeOf<AggTypeDecl>(entryType);
-        if (entry && SubstitutionSet(entry).findGenericAppDeclRef())
-        {
-            auto context = _tryGetAssociatedType(
-                visitor->getShared(),
-                visitor->getASTBuilder(),
-                entryType,
-                role == KnownBuiltinDeclName::RayTracingProgramHitGroups
-                    ? KnownBuiltinDeclName::RayTracingHitGroupContext
-                    : KnownBuiltinDeclName::RayTracingStageContext);
-            if (context)
-                _diagnoseContextRecord(visitor, context, satisfyingDeclLoc);
-        }
+        sink->diagnose(Diagnostics::DuplicateStructuralRayTracingEntry{
+            .section = sectionName,
+            .entry = entryType,
+            .schema = schemaType->getCanonicalType(),
+            .location = satisfyingDeclLoc});
     }
 }
 
@@ -1259,13 +1168,12 @@ void checkAssociatedType(
 // A direct input is allowed as a non-uniform in parameter or an initialized non-static local.
 // Globals, fields, and other parameter directions are rejected. The input types have private
 // constructors, so ordinary constructor access checking rejects direct construction.
-void diagnoseInvalidVariableType(SemanticsVisitor* visitor, VarDeclBase* varDecl)
+void diagnoseInvalidVariableType(DiagnosticSink* sink, VarDeclBase* varDecl)
 {
     auto type = varDecl->getType();
-    if (auto context = getStageInputContextType(type))
+    // Recognize the input type itself, such as MissInput<C>. Unknown means it is not a stage input.
+    if (_getDirectStageInputKind(type) != Stage::Unknown)
     {
-        // A helper can name MissInput<C<MaterialBuffer>> without selecting a stage.
-        _checkSpecializedContextRecord(visitor, context, varDecl->loc);
         if (auto param = as<ParamDecl>(varDecl))
         {
             // checkCallableDeclCommon also calls this helper for function parameters. An in
@@ -1286,7 +1194,7 @@ void diagnoseInvalidVariableType(SemanticsVisitor* visitor, VarDeclBase* varDecl
     // checks restricted types inside built-in containers and the stage interface itself.
     // Reaching this call does not imply an error: ordinary types, including concrete stage
     // structs, pass without a diagnostic.
-    _diagnoseInvalidBuiltinTypeUse(visitor->getSink(), type, varDecl->loc);
+    _diagnoseInvalidBuiltinTypeUse(sink, type, varDecl->loc);
 }
 
 // Rejects results such as `rt::MissInput<C> makeInput();`. Inputs may be received as in parameters

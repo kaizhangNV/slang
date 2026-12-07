@@ -4641,13 +4641,6 @@ err(
 )
 
 err(
-    "invalid-ray-tracing-record-constant-buffer",
-    38116,
-    "portable ray-tracing Record cannot be a ConstantBuffer",
-    span { loc = "location", message = "use the element type for inline shader record data, or bind the constant buffer separately" }
-)
-
-err(
     "duplicate-structural-ray-tracing-entry",
     38074,
     "duplicate structural ray-tracing entry",

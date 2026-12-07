@@ -1,5 +1,4 @@
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -entry RayGeneration -stage raygeneration -target metal -profile metallib_2_4
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=CHECK): -experimental-feature -no-codegen
 
 import slang.raytracing.portable;
 
@@ -9,23 +8,24 @@ struct TraceContext : rt::ITraceContext
     typealias Motion = rt::NoMotion;
 }
 struct Material { uint value; }
-struct MissContext<T> : rt::IPayloadContext
+struct MissContext : rt::IPayloadContext
 {
     typealias TraceContext = ::TraceContext;
     typealias Payload = uint;
-    // The schema supplies the concrete record type when it specializes Miss<T>.
-    typealias Record = T;
+    // A resource container is a valid associated type, but it does not describe fixed-size
+    // application bytes in Metal's runtime SBT. Diagnose that at the target layout boundary.
+    typealias Record = ConstantBuffer<Material>;
 }
-struct Miss<T> : rt::IMissShader
+struct Miss : rt::IMissShader
 {
-    typealias Context = MissContext<T>;
+    typealias Context = MissContext;
     static void invoke(rt::MissInput<Context> input) { input.payload = 1; }
 }
 struct Schema : rt::ITraceProgramSchema
 {
     typealias TraceContext = ::TraceContext;
     typealias HitGroups = rt::EmptyHitGroupList;
-    typealias MissShaders = rt::MissShaderList<Miss<ConstantBuffer<Material>>>;
+    typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 rt::AccelerationStructure scene;
@@ -44,4 +44,4 @@ void RayGeneration()
     output[0] = payload;
 }
 
-// CHECK: portable ray-tracing Record cannot be a ConstantBuffer
+// CHECK: Metal ray-tracing Record requires a fixed-size inline storage layout supported by the descriptor ABI

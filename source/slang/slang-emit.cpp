@@ -692,7 +692,6 @@ void calcRequiredLoweringPassSet(
         }
         break;
     case kIROp_PortableRTStageInputDecoration:
-    case kIROp_PortableRTShaderListDecoration:
     case kIROp_MetalTraceRay:
     case kIROp_MetalRTCallShader:
         result.portableRayTracing = true;

@@ -3102,7 +3102,7 @@ void SemanticsDeclHeaderVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
     // Therefore, the body visitor will not check them for invalid RT builtin type use.
     // Run that check here instead, now that their types and initializers are known.
     if (varDecl->isChecked(DeclCheckState::DefinitionChecked))
-        PortableRT::diagnoseInvalidVariableType(this, varDecl);
+        PortableRT::diagnoseInvalidVariableType(getSink(), varDecl);
 
     // If there is a matrix layout modifier or texture format modifier, we will modify the type now.
     maybeApplyLayoutModifier(varDecl);
@@ -3947,7 +3947,7 @@ void SemanticsDeclBodyVisitor::checkVarDeclCommon(VarDeclBase* varDecl)
 
     // Check after initialization and type inference: `let copy = input` is valid, while
     // `MissInput<C> fresh;` has no initializer and must be rejected.
-    PortableRT::diagnoseInvalidVariableType(this, varDecl);
+    PortableRT::diagnoseInvalidVariableType(getSink(), varDecl);
 
     TypeTag varTypeTags = getTypeTags(varDecl->getType());
 
@@ -6785,8 +6785,9 @@ bool SemanticsVisitor::doesTypeSatisfyAssociatedTypeRequirement(
             return false;
     }
 
-    PortableRT::checkAssociatedType(
-        this,
+    PortableRT::diagnoseDuplicateSchemaEntries(
+        getASTBuilder(),
+        getSink(),
         satisfyingType,
         requiredAssociatedTypeDeclRef.getDecl(),
         witnessTable->witnessedType,
@@ -16834,7 +16835,7 @@ void SemanticsDeclHeaderVisitor::checkCallableDeclCommon(CallableDecl* decl)
     for (auto paramDecl : decl->getParameters())
     {
         ensureDecl(paramDecl, DeclCheckState::ReadyForReference);
-        PortableRT::diagnoseInvalidVariableType(this, paramDecl);
+        PortableRT::diagnoseInvalidVariableType(getSink(), paramDecl);
     }
 
     PortableRT::diagnoseInvalidReturnType(getSink(), decl);
