@@ -204,8 +204,11 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     bool firstGeometry = true;
     for (auto& group : programDescriptor.schema.hitGroups)
     {
-        // A single primitive family permits a Metal geometry assumption. Mixed families leave
-        // geometry Unknown, so the emitted intersector does not assume triangles or another kind.
+        // If every hit group uses triangles, emit assume_geometry_type(geometry_type::triangle)
+        // before intersect(). This lets Metal specialize traversal for triangles. The bound
+        // acceleration structure must satisfy that assumption.
+        // If primitive families differ, keep Unknown. With curve_data, the emitter then uses
+        // geometry_type::all to include curves. Otherwise it keeps Metal's default.
         auto geometry = getGeometry(group.primitiveType);
         programDescriptor.geometry =
             firstGeometry ? geometry
