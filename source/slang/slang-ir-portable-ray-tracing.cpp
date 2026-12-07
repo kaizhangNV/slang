@@ -20,6 +20,26 @@ KnownBuiltinDeclName getPrimitiveKind(IRPortableRTStageInputDecoration* info)
     return decoration ? decoration->getName() : KnownBuiltinDeclName::COUNT;
 }
 
+// A generic context can satisfy Record with T before the frontend knows T. After
+// specialization, stage inputs carry the concrete record and shader lists carry the records
+// of schema entries whose stage bodies may be compiled separately.
+bool hasConstantBufferRecord(IRStructType* type)
+{
+    if (auto input = type->findDecoration<IRPortableRTStageInputDecoration>())
+        return as<IRConstantBufferType>(unwrapAttributedType(input->getRecordType())) != nullptr;
+
+    if (auto list = type->findDecoration<IRPortableRTShaderListDecoration>())
+    {
+        if (auto records = as<IRTypePack>(list->getRecordTypes()))
+        {
+            for (UInt i = 0; i < records->getOperandCount(); ++i)
+                if (as<IRConstantBufferType>(unwrapAttributedType(records->getOperand(i))))
+                    return true;
+        }
+    }
+    return false;
+}
+
 struct NativeEntryPoint
 {
     // The entry-point wrapper created by createAdapter.
@@ -509,6 +529,18 @@ void lowerPortableRayTracingEntryPoints(
     DiagnosticSink* sink,
     bool& requiresResultTypeLowering)
 {
+    // Specialization hoists concrete stage-input and shader-list struct types to module scope.
+    for (auto inst : module->getGlobalInsts())
+    {
+        auto type = as<IRStructType>(inst);
+        if (type && hasConstantBufferRecord(type))
+        {
+            sink->diagnose(Diagnostics::InvalidRayTracingRecordConstantBuffer{
+                .location = findFirstUseLoc(type)});
+            return;
+        }
+    }
+
     auto target = targetProgram->getTargetReq();
     if (isMetalTarget(target))
     {

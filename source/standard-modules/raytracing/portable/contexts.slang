@@ -56,9 +56,9 @@ public interface IStageContext
     /// Describes the host-supplied record bytes that this stage reads through `input.record`.
     ///
     /// @par Constraints
-    /// This associated type has no conformance constraint. Use `void` when the stage has no
-    /// record data. For a non-void type, the application must supply matching record data using
-    /// the target's record layout; this declaration does not validate the host allocation.
+    /// Use `void` when the stage has no record data. To store a value of type `T` inline,
+    /// use `Record = T` and supply its bytes using the target's record layout.
+    /// A `ConstantBuffer<T>` requires a separate resource binding and cannot be the record type.
     [KnownBuiltin("RayTracingContextRecord")]
     associatedtype Record;
 }
