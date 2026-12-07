@@ -133,6 +133,8 @@ bool getRecordStride(
 {
     if (as<IRVoidType>(type))
     {
+        // A void Record has no application bytes. Dispatch still reads the shader indices
+        // from the header, so this entry contributes 16 bytes to the section's stride.
         outStride = kMetalRTRecordHeaderSize;
         return true;
     }

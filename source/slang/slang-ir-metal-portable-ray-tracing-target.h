@@ -110,9 +110,12 @@ enum class MetalRTRecordSection : UInt
     Callable = 2,
 };
 
-/// Hit records start with closest-hit and procedural-any-hit VFT indices, then two reserved
-/// words. Miss/callable records start with their VFT index and three reserved words. Application
-/// record bytes follow this header; absent hit providers use 0xffffffff.
+/// Slang's Metal record ABI allows application Record data to require up to 16-byte alignment.
+/// A hit record starts with two 32-bit VFT indices (closest-hit and procedural any-hit).
+/// A miss or callable record needs one. Placing data immediately after the indices would
+/// put it at byte 8 or 4. Pad the header to four words so the data starts at byte 16 of the
+/// aligned record and meets every supported Record alignment. The host writes zero to reserved
+/// words and 0xffffffff for absent hit providers.
 static constexpr UInt kMetalRTRecordHeaderSize = 16;
 static constexpr UInt kMetalRTRecordAlignment = 16;
 
