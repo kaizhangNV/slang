@@ -32,27 +32,76 @@ struct RayDataAllocation
     IRStructKey* attributesKey = nullptr;
 };
 
-/// Holds the physical resources and record strides for one fixed descriptor specialization.
-/// The host supplies six eight-byte fields: tables, miss/closest-hit/callable VFTs, records,
-/// and inline candidateResources. tables[rayType] selects native candidate callbacks. The hit
+/// Compiler-side description of one fixed TraceProgramDescriptor specialization. Lowering
+/// uses it to generate the Metal argument-buffer type and the code that reads it.
+/// The host supplies six eight-byte fields in that buffer: tables, miss/closest-hit/callable
+/// VFTs, records, and inline candidateResources. tables[rayType] selects native callbacks. The hit
 /// record's first two uints independently select closest-hit and procedural AnyHit VFT slots;
 /// neither slot is a schema ordinal. All records retain a 16-byte header before application data.
 struct TraceProgramDescriptor : RefObject
 {
+    // The specialized IR type that Metal lowering must replace. For example, every parameter
+    // of type TraceProgramDescriptor<MySchema, 2> must acquire the same argument-buffer type.
     IRTraceProgramDescriptorType* sourceType = nullptr;
+
+    // Resolved acceleration-structure and motion types, hit groups, miss shaders, and callable
+    // shaders. These describe stages compiled separately from ray generation. For example,
+    // the miss list supplies each Record type so lowering can size entries without a shader body.
     Schema schema;
+
+    // The generated argument-buffer type and its IR fields. Dispatch needs these fields to load
+    // what the host bound. For example, lowerCallable loads the callable table via its field key.
     MetalRTDescriptorResources resources;
+
+    // Metal feature bits shared by the intersector and intersection-function table so their
+    // types agree. For example, a schema with primitive motion needs primitive_motion on both.
     UInt tags = UInt(MetalRTTag::Instancing);
+
+    // Depth limit to emit on Metal traversal types. MultiLevelAccelerationStructure<3> emits
+    // max_levels<3>, allowing two nested instances above the primitive acceleration structure.
+    // Zero omits max_levels for ordinary instancing or direct primitive traversal.
     IRIntegerValue maxLevels = 0;
+
+    // Primitive family common to all hit groups. For a triangle-only schema the emitter can call
+    // assume_geometry_type(triangle) to specialize traversal. Triangles plus boxes leave Unknown.
     MetalRTGeometryKind geometry = MetalRTGeometryKind::Unknown;
+
+    // Shared IR type and field keys for the header carried with each ray. Trace code and
+    // callbacks use the same keys. For example, trace stores the records pointer that an
+    // intersection callback later reads to find its hit record.
     const RayDataHeader* header = nullptr;
+
+    // Cache of generated ray-data layouts by payload storage type. For example, two trace sites
+    // using ColorPayload reuse one ray-data struct type. Each allocates its own instance.
     Dictionary<IRType*, RayDataAllocation> carriers;
+
+    // The compilation target used to size procedural hit attributes when building a carrier.
+    // For example, a bounding-box group reporting a float2 needs eight bytes for those attributes.
     TargetRequest* target = nullptr;
+
+    // Byte step between hit records, large enough for the largest hit entry including its header
+    // and padding. With a 48-byte step, hit index 2 starts 96 bytes from the hit-section base.
     IRIntegerValue hitStride = kMetalRTRecordHeaderSize;
+
+    // Byte step for indexing the miss section independently of hit records. If all miss shaders
+    // use Record = void, miss index 1 still advances 16 bytes to its own dispatch header.
     IRIntegerValue missStride = kMetalRTRecordHeaderSize;
+
+    // Byte step used by CallShader to find a callable record. With a 32-byte callable stride,
+    // CallShader index 3 reads the function-table slot from the header at callableBase + 96.
     IRIntegerValue callableStride = kMetalRTRecordHeaderSize;
+
+    // Generated function to call when adding an instance's contribution to the hit-record index.
+    // With ordinary instancing, if metadata[3] is 5, a hit on instance 3 adds 5 to the index.
     IRFunc* instanceContribution = nullptr;
+
+    // IR type of the lookup helper's second argument. Ordinary instancing passes one uint
+    // (e.g. 3). Nested instancing passes metal::array_ref<uint> (e.g. [3, 7], meaning instance
+    // 7 inside instance 3), so the helper can follow both indices through the metadata.
     IRType* instancePathType = nullptr;
+
+    // Whether any hit group has an any-hit or intersection shader. For example, a triangle
+    // group with an any-hit filter needs intersect() to receive the callback table and ray data.
     bool hasCandidates = false;
 };
 
@@ -168,8 +217,8 @@ bool getRecordStride(
 /// 48 bytes, so a runtime miss-record index always advances by the same amount. The hit and
 /// callable sections each get their own maximum stride.
 ///
-/// This function also creates the common ray-data header type. Payload storage, descriptor
-/// resources, and traversal callbacks are built later from this information. Shader invoke
+/// The pass creates the common ray-data header before calling this function. Later lowering uses
+/// the returned description to build the descriptor resources and payload storage. Shader invoke
 /// bodies are compiled when their entries are selected separately. An unsupported traversal
 /// setting or Record layout is diagnosed at useSite and returns nullptr.
 RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
