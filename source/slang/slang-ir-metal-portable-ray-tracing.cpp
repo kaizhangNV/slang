@@ -215,8 +215,15 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
         // Any-hit or intersection requires candidate callbacks during traversal. The Metal
         // emitter uses this flag to pass the intersection-function table and ray data to intersect.
         programDescriptor.hasCandidates |= group.anyHit.isPresent || group.intersection.isPresent;
-        // All runtime hit records use one stride, large enough for every group's Record.
-        // getRecordStride includes the header and alignment and rejects unsupported layouts.
+        // A fixed byte stride puts hit record i at hitSectionBase + i * hitStride without
+        // summing the sizes of earlier records. Use the largest aligned record size, including
+        // the header, so every hit group fits in one slot.
+        //
+        // In DXR and Vulkan, the application allocates the shader table and passes the hit
+        // record stride to DispatchRays or vkCmdTraceRaysKHR. The classic Metal intersection
+        // function table used here selects callbacks and has no stride for our hit records.
+        // Slang derives that stride from the schema so the host can pack the records and
+        // generated Metal code can index them using the same layout.
         IRIntegerValue stride;
         if (!getRecordStride(target, group.recordType, useSite, sink, stride))
             return nullptr;
