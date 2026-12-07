@@ -648,12 +648,12 @@ IRFuncType* getIntersectionBodySignature(IRBuilder& builder)
     return builder.getFuncType(SLANG_COUNT_OF(parameters), parameters, builder.getUIntType());
 }
 
-/// Builds the small IR wrapper around the Metal ReportHit prelude.
-/// The prelude tests the distance, runs AnyHit and saves the accepted hit. It returns a
-/// CandidateExit decision. Accept and Ignore become the source reportHit result: true or false.
-/// EndSearch becomes an IR throw so lowerCandidateExits can stop the calling Intersection shader.
-/// For example, if reportHit in a helper returns EndSearch, neither the helper's remaining code
-/// nor the Intersection code after that helper call may run.
+/// Generates the reportHit implementation for Metal, which has no native reportHit intrinsic.
+/// The hit-decision logic is implemented by _slang_metalReportHit in the Metal prelude. This
+/// wrapper calls that function and generates control flow based on its returned decision.
+/// Accept and Ignore return true and false, respectively. EndSearch terminates the current
+/// Intersection invocation, similar to discard in a fragment shader, so we must propagate
+/// that exit along the call chain.
 IRFunc* createReportHit(IRModule* module, const CandidateStateLayout& state, IRType* attributesType)
 {
     IRBuilder builder(module);
