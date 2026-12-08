@@ -49,9 +49,11 @@ struct TraceProgramDescriptor : RefObject
     // the miss list supplies each Record type so lowering can size entries without a shader body.
     Schema schema;
 
-    // The generated argument-buffer type and its IR fields. Dispatch needs these fields to load
-    // what the host bound. For example, lowerCallable loads the callable table via its field key.
-    MetalRTDescriptorResources resources;
+    // We lower the shader's TraceProgramDescriptor to a Metal argument buffer that represents the
+    // program's shader binding table (SBT). The buffer holds a pointer to the intersection function
+    // table (IFT) entries, visible function table (VFT) handles, and a pointer to the shader record
+    // bytes. This field is the compiler's IR description of that buffer and its fields.
+    MetalRTDescriptorResources sbtArgumentBuffer;
 
     // Metal feature bits shared by the intersector and intersection-function table so their
     // types agree. For example, a schema with primitive motion needs primitive_motion on both.
@@ -318,7 +320,7 @@ void createDescriptorResources(
 {
     IRBuilder builder(module);
     auto instancePathType = programDescriptor.instancePathType;
-    programDescriptor.resources = createMetalRTDescriptorResources(
+    programDescriptor.sbtArgumentBuffer = createMetalRTDescriptorResources(
         module,
         programDescriptor.sourceType,
         programDescriptor.tags,
@@ -364,7 +366,7 @@ void lowerTrace(
         return loadResource(
             builder,
             trace->getDescriptor(),
-            programDescriptor.resources.getField(role));
+            programDescriptor.sbtArgumentBuffer.getField(role));
     };
     auto records = load(MetalRTDescriptorResource::Records);
     // The native AS and its metadata are loaded from the same selected argument buffer.
@@ -404,7 +406,7 @@ void lowerTrace(
         builder.emitFieldAddress(header, headerType.hitRecordStrideKey),
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride));
     auto candidateField =
-        programDescriptor.resources.getField(MetalRTDescriptorResource::CandidateResources);
+        programDescriptor.sbtArgumentBuffer.getField(MetalRTDescriptorResource::CandidateResources);
     auto candidateAddress = builder.emitFieldAddress(
         builder.getPtrType(candidateField->getFieldType(), AddressSpace::Uniform),
         trace->getDescriptor(),
@@ -441,8 +443,9 @@ void lowerTrace(
         builder.emitFieldAddress(header, headerType.committedAttributesOffsetKey);
     auto tables = load(MetalRTDescriptorResource::Tables);
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
-    auto tableHandle = builder.emitLoad(
-        builder.emitFieldAddress(tableEntry, programDescriptor.resources.tableField->getKey()));
+    auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
+        tableEntry,
+        programDescriptor.sbtArgumentBuffer.tableField->getKey()));
     auto table = builder.emitIntrinsicInst(
         cast<IRDescriptorHandleType>(tableHandle->getDataType())->getResourceType(),
         kIROp_CastDescriptorHandleToResource,
@@ -513,7 +516,7 @@ void lowerCallable(
     auto records = loadResource(
         builder,
         descriptor,
-        programDescriptor.resources.getField(MetalRTDescriptorResource::Records));
+        programDescriptor.sbtArgumentBuffer.getField(MetalRTDescriptorResource::Records));
     auto uint3 = builder.getVectorType(builder.getUIntType(), 3);
     auto index = builder.emitIntrinsicInst(uint3, kIROp_MetalRTGetDispatchRaysIndex, 0, nullptr);
     auto dimensions =
@@ -534,7 +537,7 @@ void lowerCallable(
         records,
         builder.getIntValue(builder.getUIntType(), programDescriptor.callableStride),
         descriptor->getDataType(),
-        programDescriptor.resources
+        programDescriptor.sbtArgumentBuffer
             .getField(MetalRTDescriptorResource::CallableVisibleFunctionTable)
             ->getKey(),
         builder.emitIntrinsicInst(
@@ -789,7 +792,7 @@ void lowerMetalPortableRayTracing(
     // selects the host's IFT; it does not generate schema-owned dispatch functions.
     List<MetalRTDescriptorResources> resources;
     for (auto& pair : programDescriptors)
-        resources.add(pair.second->resources);
+        resources.add(pair.second->sbtArgumentBuffer);
 
     // 5. Replace logical stage-input accesses with values supplied by the generated wrappers.
     // For example, input.payload and input.record use wrapper arguments. Obtain launch indices
