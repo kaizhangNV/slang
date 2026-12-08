@@ -162,16 +162,28 @@ public struct RayTraversalDesc
 
 /// Identifies the topology and motion supported by a portable acceleration structure.
 ///
-/// The interface is sealed because lowering needs to know the topology when constructing the
-/// target's traversal and resource types.
+/// Metal includes motion in the shader type of a bound acceleration structure. If each trace
+/// chose its own motion mode, two calls could require different types for the same binding.
+/// Declaring `Motion` on the AS gives the bound resource, the intersector, and separately
+/// compiled intersection callbacks consistent motion tags.
+///
+/// On Metal, the host fills the same two argument-buffer fields for every motion mode. It
+/// supplies a compatible native AS and a pointer to that AS's instance contribution data for
+/// hit-record lookup. For example, an `AccelerationStructure<InstanceMotion>` binding expects
+/// `acceleration_structure<instancing, instance_motion>` in the native AS field.
+///
+/// D3D keeps its acceleration-structure SRV, Vulkan (SPIR-V) its acceleration-structure
+/// descriptor, and OptiX its `OptixTraversableHandle`. Each target uses the same host binding
+/// for every motion mode it supports.
 ///
 /// @par Constraints
-/// Only the standard library can add conforming types.
+/// Only the standard library can add conforming types so the compiler can map each topology
+/// and motion mode to its native representation.
 [sealed]
 public interface IAccelerationStructure
 {
-    /// Selects which primitives or instances may move. A trace samples a motion-enabled AS at
-    /// `RayTraversalDesc.time`, including when that value is zero.
+    /// Selects whether primitives, instances, both, or neither can move. Each ray can sample
+    /// the same motion-enabled AS at a different `RayTraversalDesc.time`, including zero.
     associatedtype Motion : IRayMotion;
 }
 
