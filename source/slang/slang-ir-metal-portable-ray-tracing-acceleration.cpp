@@ -117,7 +117,7 @@ static MetalRTAccelerationStructureResources createAccelerationStructureResource
     return resource;
 }
 
-bool physicalizeAccelerationStructures(
+bool lowerAccelerateStructures(
     IRModule* module,
     DiagnosticSink* sink,
     List<MetalRTAccelerationStructureResources>& outResources)

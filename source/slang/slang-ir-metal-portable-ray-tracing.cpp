@@ -743,7 +743,7 @@ void lowerMetalPortableRayTracing(
         if (!pair.second)
             return;
     List<MetalRTAccelerationStructureResources> accelerationStructureResources;
-    if (!physicalizeAccelerationStructures(module, sink, accelerationStructureResources))
+    if (!lowerAccelerateStructures(module, sink, accelerationStructureResources))
         return;
     Dictionary<IRType*, const MetalRTAccelerationStructureResources*> resourcesByAccelerationType;
     List<MetalRTArgumentBufferResources> accelerationStructureLayouts;

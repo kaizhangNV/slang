@@ -81,8 +81,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
     auto moving = UInt(MetalRTTag::Instancing) | UInt(MetalRTTag::PrimitiveMotion);
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
-    SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
+    SLANG_CHECK_ABORT(PortableRT::Metal::lowerAccelerateStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loaded->getDataType();
     SLANG_CHECK(physicalType->getOp() == kIROp_ParameterBlockType);
@@ -157,8 +156,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureArrays)
 
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
-    SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
+    SLANG_CHECK_ABORT(PortableRT::Metal::lowerAccelerateStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loaded->getDataType();
     auto physicalArray = cast<IRArrayType>(aggregate->getDataType());
@@ -211,8 +209,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureDeclaredMotion)
 
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
-    SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
+    SLANG_CHECK_ABORT(PortableRT::Metal::lowerAccelerateStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     SLANG_CHECK(resources.getCount() == scenes.getCount());
     for (Index i = 0; i < scenes.getCount(); ++i)
@@ -261,8 +258,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureHandles)
 
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
-    SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
+    SLANG_CHECK_ABORT(PortableRT::Metal::lowerAccelerateStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loadedResource->getDataType();
     SLANG_CHECK(physicalType->getOp() == kIROp_ParameterBlockType);
