@@ -7,19 +7,13 @@ import slang.raytracing.portable;
 #define ELEMENT_COUNT 1073741816
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 // This is a compile-only layout test: no buffer is allocated and the shader never reads these
 // elements. The default data size is 4294967264 bytes; adding the 16-byte header and rounding
 // to 16 bytes gives 4294967280, which fits uint32. One more uint rounds the stride to 2^32.
 struct Record { uint values[ELEMENT_COUNT]; }
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = ::Record;
 }
@@ -30,7 +24,7 @@ struct Miss : rt::IMissShader
 }
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

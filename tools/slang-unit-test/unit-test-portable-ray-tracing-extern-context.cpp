@@ -43,14 +43,9 @@ SLANG_UNIT_TEST(portableRayTracingExternContextNativeLink)
         import portableExternalStages;
         import slang.raytracing.portable;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct ConcreteContext : rt::IHitContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint4;
             typealias Record = void;
             typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;

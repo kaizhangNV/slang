@@ -18,11 +18,11 @@
 // CHECK: result code = 0
 // CHECK: ### AFTER specializeModule:
 // CHECK: func %copyDescriptor : Func(TraceProgramDescriptor(%Schema, 1 : Int, 0 : Int, [[WITNESS:%[A-Za-z0-9_]+]],
-// CHECK-SAME: RaytracingAccelerationStructure(2 : Int), %rtx5FNoMotion, [[HITS:%[A-Za-z0-9_]+]], [[MISSES:%[A-Za-z0-9_]+]], [[CALLABLES:%[A-Za-z0-9_]+]]),
+// CHECK-SAME: RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion), [[HITS:%[A-Za-z0-9_]+]], [[MISSES:%[A-Za-z0-9_]+]], [[CALLABLES:%[A-Za-z0-9_]+]]),
 // CHECK-SAME: TraceProgramDescriptor(%Schema, 1 : Int, 0 : Int, [[WITNESS]],
-// CHECK-SAME: RaytracingAccelerationStructure(2 : Int), %rtx5FNoMotion, [[HITS]], [[MISSES]], [[CALLABLES]]))
+// CHECK-SAME: RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion), [[HITS]], [[MISSES]], [[CALLABLES]]))
 // CHECK: param %descriptor : TraceProgramDescriptor(%Schema, 1 : Int, 0 : Int, [[WITNESS]],
-// CHECK-SAME: RaytracingAccelerationStructure(2 : Int), %rtx5FNoMotion, [[HITS]], [[MISSES]], [[CALLABLES]])):
+// CHECK-SAME: RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion), [[HITS]], [[MISSES]], [[CALLABLES]])):
 
 // Miss and callable lists retain only their entry types and Record types. Hit-only operands
 // are empty packs. The refined Miss interface still resolves to Record = uint.
@@ -49,9 +49,9 @@
 // CHECK-NEXT: [nameHint("rt.HitGroupList")]
 // CHECK-NEXT: struct [[HITS]] : Type;
 // CHECK: let %program : TraceProgramDescriptor(%Schema, 1 : Int, 0 : Int, [[WITNESS]],
-// CHECK-SAME: RaytracingAccelerationStructure(2 : Int), %rtx5FNoMotion, [[HITS]], [[MISSES]], [[CALLABLES]]) = global_param
+// CHECK-SAME: RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion), [[HITS]], [[MISSES]], [[CALLABLES]]) = global_param
 // CHECK: let {{%[A-Za-z0-9_]+}} : TraceProgramDescriptor(%Schema, 1 : Int, 0 : Int, [[WITNESS]],
-// CHECK-SAME: RaytracingAccelerationStructure(2 : Int), %rtx5FNoMotion, [[HITS]], [[MISSES]], [[CALLABLES]]) = call %copyDescriptor(%program)
+// CHECK-SAME: RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion), [[HITS]], [[MISSES]], [[CALLABLES]]) = call %copyDescriptor(%program)
 
 // Scan the entire specialized module separately: the descriptor's type dependencies must not
 // retain the unselected invoke bodies or their shared helper. Metal intentionally
@@ -75,32 +75,30 @@ void referencedStageBody()
 struct Payload { uint value; }
 // One concrete type supplies both contracts. Ordinary lookup expressions must use
 // the declared conformance even when the concrete type also implements another interface.
-struct TraceContext : rt::ITraceContext, rt::IPayloadContext
+interface IMissRecord { associatedtype Record; }
+struct MissContext : IMissRecord, rt::IPayloadContext
 {
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = uint;
 }
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
     typealias Primitive = rt::TrianglePrimitive;
 }
-typealias MissContext = TraceContext;
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = float2;
     typealias Record = float4;
 }
 struct Attributes { float coordinate; }
 struct ProceduralContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
@@ -178,7 +176,7 @@ struct Callable : rt::ICallableShader
 }
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<HitGroup, ProceduralGroup, OpaqueGroup>;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::CallableShaderList<Callable>;
@@ -187,7 +185,7 @@ rt::TraceProgramDescriptor<Schema, 1> program;
 rt::AccelerationStructure scene;
 
 // This descriptor is first lowered with an unknown schema. Specializing the helper
-// must reuse the concrete descriptor type above, including all five schema-type operands.
+// must reuse the concrete descriptor type above, including all four schema-type operands.
 [noinline]
 rt::TraceProgramDescriptor<S, 1> copyDescriptor<S : rt::ITraceProgramSchema>(
     rt::TraceProgramDescriptor<S, 1> descriptor)

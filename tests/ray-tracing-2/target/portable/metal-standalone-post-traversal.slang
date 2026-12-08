@@ -4,29 +4,23 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct Record { uint addend; }
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = ::Record;
 }
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float3;
     typealias Record = void;
     typealias Primitive = rt::TrianglePrimitive;
 }
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = void;
 }

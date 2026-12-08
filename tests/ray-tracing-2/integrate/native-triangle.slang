@@ -9,15 +9,9 @@
 // portable launch-index query because legacy DispatchRaysIndex() does not support Metal.
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float4;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -25,7 +19,7 @@ struct HitContext : rt::IHitContext
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float4;
     typealias Record = void;
 }
@@ -63,7 +57,7 @@ struct TriangleGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<TriangleGroup>;
     typealias MissShaders = rt::MissShaderList<BackgroundMiss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

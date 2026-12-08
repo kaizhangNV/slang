@@ -40,14 +40,9 @@ SLANG_UNIT_TEST(portableRayTracingMetalCandidatesCompileIndependently)
     const char* source = R"(
         import slang.raytracing.portable;
         struct Attributes { uint candidate; }
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct HitContext : rt::IHitContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = uint;
             typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;

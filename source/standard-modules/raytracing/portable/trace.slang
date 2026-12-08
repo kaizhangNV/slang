@@ -30,8 +30,8 @@ internal void __validateNativeTraceIndexing<
 /// Uses the portable handle as the core acceleration structure on native ray-tracing targets.
 ///
 /// Consider `RayTracer.trace` passing an `AccelerationStructure` to the core `TraceRay` function.
-/// The caller has IR type AS(2), while TraceRay takes AS(0xFFFF). These types emit as the same native
-/// resource, so this instruction emits its operand directly without copying or changing the AS.
+/// Portable AS types carry a topology and motion mode in IR. Native targets represent them with
+/// the same resource as `TraceRay`, so the conversion emits its operand directly.
 [require(cuda_glsl_hlsl_spirv)]
 __intrinsic_op(castToNativeAccelerationStructure)
 internal RaytracingAccelerationStructure __asNativeAccelerationStructure<AS>(AS value)
@@ -45,7 +45,7 @@ internal RaytracingAccelerationStructure __asNativeAccelerationStructure<AS>(AS 
 ///
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
 /// @tparam Payload Mutable payload type used by the selected hit and miss programs.
-/// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+/// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
 /// @param[in] descriptor Program descriptor whose type retains the schema and its conformance.
 /// @param[in] rayFlags Traversal and hit-shader control flags.
 /// @param[in] instanceMask Mask used to select acceleration-structure instances.
@@ -58,12 +58,12 @@ internal RaytracingAccelerationStructure __asNativeAccelerationStructure<AS>(AS 
 /// @param[in] rayTMax Maximum accepted ray distance.
 /// @param[in,out] payload Payload storage read and updated by the selected shaders.
 /// @par Constraints
-/// Requires a Metal trace stage and `Schema.TraceContext.Motion == NoMotion`.
+/// Requires a Metal trace stage and `Schema.AS.Motion == NoMotion`.
 [require(metal, portable_raytracing_trace)]
 __intrinsic_op(metalTraceRay)
 internal void __metalTraceRay<
     Schema, Payload, let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
-    Schema.TraceContext.AccelerationStructure accelerationStructure,
+    Schema.AS accelerationStructure,
     TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor,
     uint rayFlags,
     uint instanceMask,
@@ -76,7 +76,7 @@ internal void __metalTraceRay<
     float rayTMax,
     inout Payload payload)
     where Schema : ITraceProgramSchema
-    where Schema.TraceContext.Motion == NoMotion;
+    where Schema.AS.Motion == NoMotion;
 
 /// Emits the same Metal trace operation with an explicit motion-sampling time.
 ///
@@ -85,7 +85,7 @@ internal void __metalTraceRay<
 ///
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
 /// @tparam Payload Mutable payload type used by the selected hit and miss programs.
-/// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+/// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
 /// @param[in] descriptor Program descriptor whose type retains the schema and its conformance.
 /// @param[in] rayFlags Traversal and hit-shader control flags.
 /// @param[in] instanceMask Mask used to select acceleration-structure instances.
@@ -99,13 +99,13 @@ internal void __metalTraceRay<
 /// @param[in,out] payload Payload storage read and updated by the selected shaders.
 /// @param[in] time Time at which traversal samples moving geometry and instance transforms.
 /// @par Constraints
-/// Requires Metal 2.4 and a trace stage. `Schema.TraceContext.Motion : IEnabledRayMotion`
+/// Requires Metal 2.4 and a trace stage. `Schema.AS.Motion : IEnabledRayMotion`
 /// admits primitive motion, instance motion, and their combination.
 [require(metallib_2_4, portable_raytracing_trace)]
 __intrinsic_op(metalTraceRay)
 internal void __metalTraceRayMotion<
     Schema, Payload, let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
-    Schema.TraceContext.AccelerationStructure accelerationStructure,
+    Schema.AS accelerationStructure,
     TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor,
     uint rayFlags,
     uint instanceMask,
@@ -119,7 +119,7 @@ internal void __metalTraceRayMotion<
     inout Payload payload,
     float time)
     where Schema : ITraceProgramSchema
-    where Schema.TraceContext.Motion : IEnabledRayMotion;
+    where Schema.AS.Motion : IEnabledRayMotion;
 
 /// Emits a Metal callable dispatch while preserving the descriptor schema and mutable data type.
 ///
@@ -141,10 +141,9 @@ internal void __metalRTCallShader<
 ///
 /// No-motion and motion-enabled traversal each have overloads with and without a payload.
 /// The three enabled motion types share one extension; the schema retains the exact motion
-/// choice for target lowering. Both extensions take the schema's `AccelerationStructure` type,
+/// choice for target lowering. Both extensions take the schema's `AS` type,
 /// so native and multilevel handles share the same overloads.
-/// `ITraceContext` requires that type to conform to `IAccelerationStructure`;
-/// `MultiLevelAccelerationStructure<N>` declares its Metal requirement on the type itself.
+/// `Schema.AS` conforms to `IAccelerationStructure`. The multilevel AS type requires Metal.
 /// Later lowering will map each call to the target's tracing operation.
 ///
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
@@ -160,23 +159,23 @@ public struct RayTracer<Schema>
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
 /// @par Specialization
 /// Extends `RayTracer<Schema>` with these constraints:
-/// - `Schema : ITraceProgramSchema` supplies the trace context and shader lists.
-/// - `Schema.TraceContext.Motion == NoMotion` disables motion during traversal.
+/// - `Schema : ITraceProgramSchema` supplies the AS type and shader lists.
+/// - `Schema.AS.Motion == NoMotion` disables motion during traversal.
 [require(portable_raytracing_trace)]
 public extension<Schema> RayTracer<Schema>
     where Schema : ITraceProgramSchema
-    where Schema.TraceContext.Motion == NoMotion
+    where Schema.AS.Motion == NoMotion
 {
     /// Traces without application payload data or motion.
     ///
     /// @param[in] desc Ray, traversal flags, instance mask, and shader-record selectors.
     /// `desc.time` is unused because this overload requires `NoMotion`.
-    /// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+    /// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
     /// @param[in] descriptor Program and shader-record descriptor for the same `Schema`.
     [ForceInline]
     public void trace<let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
         RayTraversalDesc desc,
-        Schema.TraceContext.AccelerationStructure accelerationStructure,
+        Schema.AS accelerationStructure,
         TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor)
     {
         EmptyTracePayload payload = {};
@@ -188,13 +187,13 @@ public extension<Schema> RayTracer<Schema>
     /// @tparam Payload Payload type shared with reachable hit and miss stages.
     /// @param[in] desc Ray, traversal flags, instance mask, and shader-record selectors.
     /// `desc.time` is unused because this overload requires `NoMotion`.
-    /// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+    /// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
     /// @param[in] descriptor Program and shader-record descriptor for the same `Schema`.
     /// @param[in,out] payload Payload storage read and updated by the reached hit or miss stages.
     [ForceInline]
     public void trace<Payload, let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
         RayTraversalDesc desc,
-        Schema.TraceContext.AccelerationStructure accelerationStructure,
+        Schema.AS accelerationStructure,
         TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor,
         inout Payload payload)
     {
@@ -236,32 +235,32 @@ public extension<Schema> RayTracer<Schema>
 /// Traces the schema's acceleration structure at the supplied ray time.
 ///
 /// The intended Vulkan and OptiX lowering maps instance-motion calls to `TraceMotionRay`.
-/// Metal lowering reads `Schema.TraceContext.Motion` to select primitive motion, instance
+/// Metal lowering reads `Schema.AS.Motion` to select primitive motion, instance
 /// motion, or both. Sharing this method preserves that choice in the schema type.
 ///
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
 /// @par Specialization
 /// Extends `RayTracer<Schema>` with these constraints:
-/// - `Schema : ITraceProgramSchema` supplies the trace context and shader lists.
-/// - `Schema.TraceContext.Motion : IEnabledRayMotion` admits `PrimitiveMotion`, `InstanceMotion`,
+/// - `Schema : ITraceProgramSchema` supplies the AS type and shader lists.
+/// - `Schema.AS.Motion : IEnabledRayMotion` admits `PrimitiveMotion`, `InstanceMotion`,
 ///   and `PrimitiveAndInstanceMotion`. `NoMotion` uses the other extension.
 /// The selected motion type retains its own target requirements: primitive and combined motion
 /// require Metal 2.4, while instance motion also supports native motion-blur targets.
 [require(portable_raytracing_trace, portable_raytracing_instance_motion)]
 public extension<Schema> RayTracer<Schema>
     where Schema : ITraceProgramSchema
-    where Schema.TraceContext.Motion : IEnabledRayMotion
+    where Schema.AS.Motion : IEnabledRayMotion
 {
     /// Traces without application payload data at the time given by `desc.time`.
     ///
     /// @param[in] desc Ray, traversal flags, instance mask, and shader-record selectors.
     /// `desc.time` selects the time used for motion during traversal.
-    /// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+    /// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
     /// @param[in] descriptor Program and shader-record descriptor for the same `Schema`.
     [ForceInline]
     public void trace<let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
         RayTraversalDesc desc,
-        Schema.TraceContext.AccelerationStructure accelerationStructure,
+        Schema.AS accelerationStructure,
         TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor)
     {
         EmptyTracePayload payload = {};
@@ -273,13 +272,13 @@ public extension<Schema> RayTracer<Schema>
     /// @tparam Payload Payload type shared with reachable hit and miss stages.
     /// @param[in] desc Ray, traversal flags, instance mask, and shader-record selectors.
     /// `desc.time` selects the time used for motion during traversal.
-    /// @param[in] accelerationStructure Handle of exactly `Schema.TraceContext.AccelerationStructure`.
+    /// @param[in] accelerationStructure Handle of exactly `Schema.AS`.
     /// @param[in] descriptor Program and shader-record descriptor for the same `Schema`.
     /// @param[in,out] payload Payload storage read and updated by the reached hit or miss stages.
     [ForceInline]
     public void trace<Payload, let rayTypeCount : int, let hitRecordLayout : HitRecordLayout>(
         RayTraversalDesc desc,
-        Schema.TraceContext.AccelerationStructure accelerationStructure,
+        Schema.AS accelerationStructure,
         TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor,
         inout Payload payload)
     {
@@ -336,7 +335,7 @@ public extension<Schema> RayTracer<Schema>
 /// @tparam Schema Trace-program schema; must conform to `ITraceProgramSchema`.
 /// @par Specialization
 /// Extends `RayTracer<Schema>` with these constraints:
-/// - `Schema : ITraceProgramSchema` supplies the trace context and shader lists.
+/// - `Schema : ITraceProgramSchema` supplies the AS type and shader lists.
 [require(portable_call_shader)]
 public extension<Schema> RayTracer<Schema>
     where Schema : ITraceProgramSchema
@@ -349,8 +348,8 @@ public extension<Schema> RayTracer<Schema>
     /// @param[in,out] data Callable data of exactly `CallableContext.CallableData`; the selected
     /// callable stage reads and updates this storage.
     /// @par Constraints
-    /// `CallableContext : ICallableContext` supplies the callable-data type and trace context.
-    /// `CallableContext.TraceContext == Schema.TraceContext` requires the callable stage and the
+    /// `CallableContext : ICallableContext` supplies the callable-data type and AS type.
+    /// `CallableContext.AS == Schema.AS` requires the callable stage and the
     /// descriptor to share the same traversal contract.
     [ForceInline]
     public void callShader<
@@ -359,7 +358,7 @@ public extension<Schema> RayTracer<Schema>
         TraceProgramDescriptor<Schema, rayTypeCount, hitRecordLayout> descriptor,
         inout CallableContext.CallableData data)
         where CallableContext : ICallableContext
-        where CallableContext.TraceContext == Schema.TraceContext
+        where CallableContext.AS == Schema.AS
     {
         __target_switch
         {

@@ -5,14 +5,9 @@ import slang.raytracing.portable;
 
 // Neither a schema nor the other stage's compiled implementation is needed to select a stage.
 struct Attributes { uint value; }
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = uint;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;

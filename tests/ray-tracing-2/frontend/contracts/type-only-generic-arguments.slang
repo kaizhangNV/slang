@@ -12,15 +12,9 @@ struct TestRecord
 {
 }
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = TestRecord;
@@ -36,7 +30,7 @@ struct TestHitGroup : rt::IHitGroup
 
 struct TestSchema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<TestHitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;

@@ -12,15 +12,9 @@ struct Attributes
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext<PayloadType> : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = PayloadType;
     typealias Record = void;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
@@ -75,7 +69,7 @@ struct Group<PayloadType> : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<Group<void>, Group<EmptyPayloadA>, Group<EmptyPayloadB>>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;

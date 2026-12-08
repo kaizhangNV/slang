@@ -5,15 +5,9 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = void;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -21,7 +15,7 @@ struct HitContext : rt::IHitContext
 
 struct ProceduralContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = void;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
@@ -84,15 +78,9 @@ export bool readFrontFacing()
 }
 
 #ifdef TEST_CUDA_PENDING_INPUTS
-struct MotionTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::InstanceMotion;
-}
-
 struct MotionHitContext : rt::IHitContext
 {
-    typealias TraceContext = MotionTraceContext;
+    typealias AS = rt::AccelerationStructure<rt::InstanceMotion>;
     typealias Payload = void;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;

@@ -11,15 +11,9 @@ struct SharedData { float value; }
 struct OtherAttributes { float2 uv; }
 struct OtherRecord { float bias; }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext<P : rt::IIntersectionPrimitive, R> : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float;
     typealias Primitive = P;
     typealias Record = R;

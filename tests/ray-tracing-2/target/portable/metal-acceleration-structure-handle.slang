@@ -11,15 +11,11 @@ import slang.raytracing.portable;
 #define MOTION 0
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
 #if MOTION
-    typealias Motion = rt::PrimitiveMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::PrimitiveMotion>;
 #else
-    typealias Motion = rt::NoMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::NoMotion>;
 #endif
-}
 
 struct Record
 {
@@ -28,7 +24,7 @@ struct Record
 
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias Payload = uint;
     typealias Record = ::Record;
     typealias Primitive = rt::TrianglePrimitive;
@@ -53,7 +49,7 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -61,11 +57,11 @@ struct Schema : rt::ITraceProgramSchema
 
 struct Parameters
 {
-    rt::AccelerationStructure.Handle scenes[2];
+    SceneAS.Handle scenes[2];
 }
 
 #if STORAGE == 0
-uniform rt::AccelerationStructure.Handle scene;
+uniform SceneAS.Handle scene;
 #elif STORAGE == 1
 ParameterBlock<Parameters> parameters;
 #else
@@ -83,11 +79,11 @@ RWStructuredBuffer<uint> output;
 void RayGeneration()
 {
 #if STORAGE == 0
-    rt::AccelerationStructure selected = scene;
+    SceneAS selected = scene;
 #elif STORAGE == 1
-    rt::AccelerationStructure selected = parameters.scenes[selectedScene & 1];
+    SceneAS selected = parameters.scenes[selectedScene & 1];
 #else
-    rt::AccelerationStructure selected = parameters[selectedRow].scenes[selectedScene & 1];
+    SceneAS selected = parameters[selectedRow].scenes[selectedScene & 1];
 #endif
     rt::RayTraversalDesc ray = {};
     ray.ray.Direction = float3(0, 0, 1);

@@ -9,15 +9,9 @@ struct PayloadData
 }
 struct MaterialRecord {}
 
-struct MyTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = MyTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = PayloadData;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = MaterialRecord;
@@ -40,7 +34,7 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = MyTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;

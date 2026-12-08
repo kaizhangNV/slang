@@ -179,12 +179,10 @@ public typealias EmptyCallableShaderList = CallableShaderList<>;
 /// Each section names an explicit list or the corresponding empty-list alias.
 public interface ITraceProgramSchema
 {
-    /// Defines the acceleration structure and motion policy used to trace this program.
-    ///
-    /// @par Constraints
-    /// Must conform to `ITraceContext`.
-    [KnownBuiltin("RayTracingProgramTraceContext")]
-    associatedtype TraceContext : ITraceContext;
+    /// Selects the type of acceleration structure passed to `RayTracer.trace`. Its topology
+    /// and motion mode determine the traversal operation and Metal intersection callback tags.
+    [KnownBuiltin("RayTracingProgramAS")]
+    associatedtype AS : IAccelerationStructure;
 
     /// Selects the finite list of hit groups available to this program.
     ///

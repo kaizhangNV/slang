@@ -1139,7 +1139,7 @@ static void createNativeCandidateCallback(
     IRFunc* implementation,
     const RayDataHeader& header,
     const MetalRTCandidateResources& candidateResources,
-    const TraceContextRequirements& requirements,
+    const TraversalRequirements& requirements,
     MetalRTGeometryKind geometry,
     UnownedStringSlice symbolName)
 {
@@ -1461,11 +1461,13 @@ VisibleAdapter createSelectedCandidateAdapter(
             requiresResultTypeLowering,
             sink);
 
-    Schema context;
-    context.accelerationStructure = stage.input->getAccelerationStructureType();
-    context.motion = stage.input->getMotionType();
-    TraceContextRequirements requirements;
-    if (!getTraceContextRequirements(context, target, stage.invoke, sink, requirements))
+    TraversalRequirements requirements;
+    if (!getTraversalRequirements(
+            stage.input->getAccelerationStructureType(),
+            target,
+            stage.invoke,
+            sink,
+            requirements))
         return {};
     MetalRTGeometryKind geometry;
     switch (primitive)

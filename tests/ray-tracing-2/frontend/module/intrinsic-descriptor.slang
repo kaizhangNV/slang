@@ -14,15 +14,9 @@ import descriptor_library;
 
 // A distinct cache filename keeps the first runs on source imports of the application helper.
 // The later runs check that its serialized signature still refers to the standard RT descriptor.
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-};
-
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -30,7 +24,7 @@ struct Schema : rt::ITraceProgramSchema
 
 struct OtherSchema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -47,7 +41,7 @@ rt::TraceProgramDescriptor<Schema, 3> threeRayTypes;
 rt::TraceProgramDescriptor<Schema, 2, rt::HitRecordLayout.SharedAcrossGeometries> sharedRecords;
 
 // Checked generic substitution preserves schema, count, layout, and conformance in IR.
-// schema-contract.slang checks the five schema-type operands as well. The specializations stay
+// schema-contract.slang checks the four schema-type operands as well. The specializations stay
 // distinct even though none of these handles have source-visible fields.
 // CHECK: [nameHint("descriptor")]
 // CHECK-NEXT: [export({{.*}})]

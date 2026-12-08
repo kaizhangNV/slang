@@ -299,6 +299,7 @@ IRType* lowerAccelerationStructureType(
     IRBuilder* builder,
     Type* type,
     IRInst* levelCount,
+    IRType* motionType,
     DiagnosticSink* sink)
 {
     auto typeDecl = isDeclRefTypeOf<AggTypeDecl>(type).getDecl();
@@ -318,7 +319,8 @@ IRType* lowerAccelerationStructureType(
             .levelCount = Int(literal->getValue()),
             .location = sourceLoc ? sourceLoc->sourceLoc : typeDecl->loc});
     }
-    auto result = builder->getType(kIROp_RaytracingAccelerationStructureType, 1, &levelCount);
+    IRInst* operands[] = {levelCount, motionType};
+    auto result = builder->getType(kIROp_RaytracingAccelerationStructureType, 2, operands);
     if (explicitDepth && !literal)
     {
         // Consider a generic struct field of type MultiLevel<N>. N is still symbolic here,
@@ -453,7 +455,7 @@ ConcreteTypePack* getConcreteEntryTypes(Type* entryListType)
 //
 //     struct MissInput<Context> where Context : IPayloadContext { /* Accessors omitted. */ }
 //
-// Its empty IRStructType receives the operands (Miss, Context.TraceContext.AccelerationStructure,
+// Its empty IRStructType receives the operands (Miss, Context.AS,
 // Context.Payload, Context.Record, void, void). These ordinary associated-type lookups expose
 // their dependencies to linking. Specializing MissInput<MyContext> resolves them to concrete
 // types before target synthesis, including when MyContext is supplied by another linked module.
@@ -475,7 +477,7 @@ void addStageInputDecoration(
     auto generic = as<GenericDecl>(decl->parentDecl);
     SLANG_RELEASE_ASSERT(generic);
     // Each builtin input declares one context parameter. Its checked constraints supply the
-    // canonical associated-type lookups, including inherited Record and TraceContext members.
+    // canonical associated-type lookups, including inherited Record and AS members.
     GenericTypeParamDecl* contextParameter = nullptr;
     for (auto parameter : generic->getDirectMemberDeclsOfType<GenericTypeParamDecl>())
     {
@@ -485,23 +487,11 @@ void addStageInputDecoration(
     SLANG_RELEASE_ASSERT(contextParameter);
     auto contextType =
         DeclRefType::create(astBuilder, astBuilder->getDirectDeclRef(contextParameter));
-    auto traceContextType = getAssociatedType(
-        linkage,
-        astBuilder,
-        contextType,
-        KnownBuiltinDeclName::RayTracingContextTraceContext);
     auto accelerationStructureType = getAssociatedType(
         linkage,
         astBuilder,
-        traceContextType,
-        KnownBuiltinDeclName::RayTracingTraceAccelerationStructure);
-    // A native Metal candidate can be compiled without a schema. Preserve its checked motion
-    // mode alongside the AS type so its callback tags agree with independently compiled traces.
-    auto motionType = getAssociatedType(
-        linkage,
-        astBuilder,
-        traceContextType,
-        KnownBuiltinDeclName::RayTracingTraceMotion);
+        contextType,
+        KnownBuiltinDeclName::RayTracingContextAS);
     auto payloadRole = stage == Stage::Callable
                            ? KnownBuiltinDeclName::RayTracingContextCallableData
                            : KnownBuiltinDeclName::RayTracingContextPayload;
@@ -536,7 +526,6 @@ void addStageInputDecoration(
         lowerType(recordType, userData),
         primitiveType,
         attributesType,
-        lowerType(motionType, userData),
     };
     builder->addDecoration(
         irType,
@@ -689,7 +678,7 @@ void addShaderListDecoration(
         SLANG_COUNT_OF(operands));
 }
 
-// Appends the five schema types needed by the backend to a descriptor's IR operands.
+// Appends the four schema types needed by the backend to a descriptor's IR operands.
 // Consider this declaration, where Schema conforms to ITraceProgramSchema:
 //
 //     rt::TraceProgramDescriptor<Schema, 2> descriptor;
@@ -703,14 +692,13 @@ void addShaderListDecoration(
 //         rayTypeCount              = 2
 //         hitRecordLayout           = PerGeometry
 //         schemaWitness             = Conformance(Schema : ITraceProgramSchema)
-//         accelerationStructureType = Schema.TraceContext.AccelerationStructure
-//         motionType                = Schema.TraceContext.Motion
+//         accelerationStructureType = Schema.AS
 //         hitGroupsType             = Schema.HitGroups
 //         missShadersType           = Schema.MissShaders
 //         callableShadersType       = Schema.CallableShaders
 //     }
 //
-// The five appended expressions are symbolic associated-type lookups. getAssociatedType resolves
+// The four appended expressions are symbolic associated-type lookups. getAssociatedType resolves
 // each checked AST type; lowerType lowers it in the caller's generic environment, using userData
 // as its lowering context. There is no IRExpand here: each expression selects one schema type.
 //
@@ -752,25 +740,13 @@ void appendTraceProgramDescriptorOperands(
         }
     }
     SLANG_RELEASE_ASSERT(schemaType);
-    auto traceContextType = getAssociatedType(
-        linkage,
-        astBuilder,
-        schemaType,
-        KnownBuiltinDeclName::RayTracingProgramTraceContext);
     IRInst* schemaOperands[] = {
         lowerType(
             getAssociatedType(
                 linkage,
                 astBuilder,
-                traceContextType,
-                KnownBuiltinDeclName::RayTracingTraceAccelerationStructure),
-            userData),
-        lowerType(
-            getAssociatedType(
-                linkage,
-                astBuilder,
-                traceContextType,
-                KnownBuiltinDeclName::RayTracingTraceMotion),
+                schemaType,
+                KnownBuiltinDeclName::RayTracingProgramAS),
             userData),
         lowerType(
             getAssociatedType(
@@ -803,7 +779,7 @@ IRType* lowerTraceProgramDescriptorType(
     const List<IRInst*>& operands,
     DiagnosticSink* sink)
 {
-    SLANG_RELEASE_ASSERT(operands.getCount() == 9);
+    SLANG_RELEASE_ASSERT(operands.getCount() == 8);
     auto result = cast<IRTraceProgramDescriptorType>(builder->getType(
         kIROp_TraceProgramDescriptorType,
         UInt(operands.getCount()),

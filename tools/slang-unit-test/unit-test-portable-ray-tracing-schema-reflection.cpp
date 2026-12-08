@@ -14,27 +14,22 @@ SLANG_UNIT_TEST(portableRayTracingSourceSchemaReflection)
 
         struct Material { float3 color; float opacity; }
         struct Attributes { float coordinate; }
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct HitContext<PrimitiveType : rt::IIntersectionPrimitive> : rt::IHitContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = Material;
             typealias Primitive = PrimitiveType;
         }
         struct MissContext<P> : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = P;
             typealias Record = void;
         }
         struct CallableContext : rt::ICallableContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias CallableData = float2;
             typealias Record = Material;
         }
@@ -80,7 +75,7 @@ SLANG_UNIT_TEST(portableRayTracingSourceSchemaReflection)
         interface ITaggedSchema : rt::ITraceProgramSchema {}
         struct Schema<P> : ITaggedSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::HitGroupList<ProceduralGroup, TriangleGroup>;
             typealias MissShaders = rt::MissShaderList<GenericMiss<P>, GenericMiss<int>>;
             typealias CallableShaders = rt::CallableShaderList<Callable>;
@@ -88,7 +83,7 @@ SLANG_UNIT_TEST(portableRayTracingSourceSchemaReflection)
         typealias SchemaAlias = Schema<uint>;
         struct EmptySchema : rt::ITraceProgramSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::EmptyHitGroupList;
             typealias MissShaders = rt::EmptyMissShaderList;
             typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -96,7 +91,7 @@ SLANG_UNIT_TEST(portableRayTracingSourceSchemaReflection)
         // A schema can also be a class implementing ITraceProgramSchema.
         class ClassSchema : rt::ITraceProgramSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::EmptyHitGroupList;
             typealias MissShaders = rt::EmptyMissShaderList;
             typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -196,7 +191,8 @@ SLANG_UNIT_TEST(portableRayTracingSourceSchemaReflection)
             const char* expectedType;
         };
         const TypeQuery associatedTypes[] = {
-            {"Schema<uint>.TraceContext", "TraceContext"},
+            {"Schema<uint>.AS", "rt.AccelerationStructure<rt.NoMotion>"},
+            {"Schema<uint>.AS.Motion", "rt.NoMotion"},
             {"SchemaAlias.HitGroups", "Schema<uint>.HitGroups"},
             {"ProceduralGroup.Context", "Intersection.Context"},
             {"ProceduralGroup.Intersection", "Intersection"},

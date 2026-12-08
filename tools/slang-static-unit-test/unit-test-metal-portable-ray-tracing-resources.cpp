@@ -10,7 +10,7 @@
 using namespace Slang;
 
 // Resource physicalization only consumes descriptor identity. Use an empty conformance and void
-// placeholders for the five schema types; checked-source integration tests cover those types.
+// placeholders for the four schema types; checked-source integration tests cover those types.
 static IRTraceProgramDescriptorType* createDescriptorType(IRBuilder& builder)
 {
     auto schema = builder.createStructType();
@@ -22,7 +22,6 @@ static IRTraceProgramDescriptorType* createDescriptorType(IRBuilder& builder)
         builder.getIntValue(builder.getIntType(), 1),
         builder.getIntValue(builder.getIntType(), 0),
         witness,
-        unusedSchemaType,
         unusedSchemaType,
         unusedSchemaType,
         unusedSchemaType,

@@ -2,15 +2,10 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
 struct Material { uint value; }
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     // A resource container is a valid associated type, but it does not describe fixed-size
     // application bytes in Metal's runtime SBT. Diagnose that at the target layout boundary.
@@ -23,7 +18,7 @@ struct Miss : rt::IMissShader
 }
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

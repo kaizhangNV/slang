@@ -5291,8 +5291,8 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
                 auto sourceType =
                     cast<IRRaytracingAccelerationStructureType>(inst->getOperand(0)->getDataType());
                 auto resultType = cast<IRRaytracingAccelerationStructureType>(inst->getDataType());
-                // The level operand does not affect the emitted SPIR-V AS type. Reuse the
-                // operand's value ID, so this conversion emits no instruction or handle copy.
+                // All portable depths and motion modes map to one SPIR-V acceleration structure
+                // type. Reuse the value ID so this conversion emits no handle copy.
                 SLANG_RELEASE_ASSERT(ensureInst(sourceType) == ensureInst(resultType));
                 auto inner = ensureInst(inst->getOperand(0));
                 registerInst(inst, inner);

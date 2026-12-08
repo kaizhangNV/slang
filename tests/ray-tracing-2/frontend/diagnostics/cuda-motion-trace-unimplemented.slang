@@ -3,21 +3,15 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::InstanceMotion;
-}
-
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure<rt::InstanceMotion>;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 
-rt::AccelerationStructure scene;
+rt::AccelerationStructure<rt::InstanceMotion> scene;
 rt::TraceProgramDescriptor<Schema, 1> program;
 
 // Both concrete overloads must reach the unsupported CUDA motion branch. In particular,

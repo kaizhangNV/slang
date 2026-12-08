@@ -17,25 +17,22 @@ import slang.raytracing.portable;
 #define MOTION 0
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-#ifdef LEVELS
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<LEVELS>;
-#else
-    typealias AccelerationStructure = rt::AccelerationStructure;
-#endif
 #if MOTION == 1
-    typealias Motion = rt::PrimitiveMotion;
+typealias SceneMotion = rt::PrimitiveMotion;
 #elif MOTION == 2
-    typealias Motion = rt::InstanceMotion;
+typealias SceneMotion = rt::InstanceMotion;
 #else
-    typealias Motion = rt::NoMotion;
+typealias SceneMotion = rt::NoMotion;
 #endif
-}
+#ifdef LEVELS
+typealias SceneAS = rt::MultiLevelAccelerationStructure<LEVELS, SceneMotion>;
+#else
+typealias SceneAS = rt::AccelerationStructure<SceneMotion>;
+#endif
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -43,8 +40,8 @@ struct Schema : rt::ITraceProgramSchema
 
 struct Scene
 {
-    TraceContext.AccelerationStructure first;
-    TraceContext.AccelerationStructure second;
+    SceneAS first;
+    SceneAS second;
 }
 
 struct Parameters
@@ -62,9 +59,9 @@ RWStructuredBuffer<uint> output;
 // representations must carry the native Metal structure and its contribution metadata together.
 // Selecting only the native structure would use the other scene's hit-record offsets.
 [noinline]
-TraceContext.AccelerationStructure chooseScene(
-    TraceContext.AccelerationStructure first,
-    TraceContext.AccelerationStructure second,
+SceneAS chooseScene(
+    SceneAS first,
+    SceneAS second,
     bool selectFirst)
 {
     return selectFirst ? first : second;

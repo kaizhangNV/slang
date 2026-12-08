@@ -686,17 +686,17 @@ public struct ClosestHitInput<Context> : ICommonHitInput
 /// @tparam Context A stage context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `ClosestHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.Motion : IEnabledRayMotion`. The motion conformance admits
+/// `Context.AS.Motion : IEnabledRayMotion`. The motion conformance admits
 /// `PrimitiveMotion`, `InstanceMotion`, and `PrimitiveAndInstanceMotion`; `NoMotion`
 /// does not satisfy it.
 public extension<Context> ClosestHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.Motion : IEnabledRayMotion
+    where Context.AS.Motion : IEnabledRayMotion
 {
     /// Reads the time supplied by the originating motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Read-only. Available only when `Context.TraceContext.Motion : IEnabledRayMotion`; a
+    /// Read-only. Available only when `Context.AS.Motion : IEnabledRayMotion`; a
     /// `NoMotion` context does not expose this property.
     public property float time
     {
@@ -709,18 +709,17 @@ public extension<Context> ClosestHitInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `ClosestHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. This equality
-/// selects the portable two-level handle, so a hit path has one instance entry; it does not
-/// admit `MultiLevelAccelerationStructure<N>`. The motion type has no additional constraint.
+/// `Context.AS : ITwoLevelAccelerationStructure`. The portable two-level handle has
+/// one instance entry per hit path for every motion mode.
 public extension<Context> ClosestHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure == AccelerationStructure
+    where Context.AS : ITwoLevelAccelerationStructure
 {
     /// Reads the current instance's index within the top-level acceleration structure.
     ///
     /// @par Constraints
     /// Read-only, zero-based instance index. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`, which selects
+    /// `Context.AS : ITwoLevelAccelerationStructure`, which selects
     /// portable two-level traversal with one instance entry per hit path.
     public property uint instanceIndex
     {
@@ -731,7 +730,7 @@ public extension<Context> ClosestHitInput<Context>
     ///
     /// @par Constraints
     /// Read-only. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. The value comes
+    /// `Context.AS : ITwoLevelAccelerationStructure`. The value comes
     /// from the instance descriptor and need not equal `instanceIndex`.
     public property uint instanceID
     {
@@ -742,7 +741,7 @@ public extension<Context> ClosestHitInput<Context>
     ///
     /// @par Constraints
     /// Read-only `RayDesc`; its interval uses the current traversal bounds.
-    /// Available only for `Context.TraceContext.AccelerationStructure == AccelerationStructure`.
+    /// Available only for `Context.AS : ITwoLevelAccelerationStructure`.
     public property RayDesc objectSpaceRay
     {
         get { return getStageInputClosestHitObjectSpaceRay(); }
@@ -754,7 +753,7 @@ public extension<Context> ClosestHitInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `ClosestHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure`. Only
+/// `Context.AS : IMultiLevelAccelerationStructure`. Only
 /// `MultiLevelAccelerationStructure<N>` supplies that internal conformance; this selects
 /// every supported depth, including direct primitive-AS traversal at `N == 1`.
 /// @par Availability
@@ -762,7 +761,7 @@ public extension<Context> ClosestHitInput<Context>
 [require(metal)]
 public extension<Context> ClosestHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure
+    where Context.AS : IMultiLevelAccelerationStructure
 {
     /// Gives the maximum number of instances on a path as a specialization-time constant.
     ///
@@ -770,10 +769,9 @@ public extension<Context> ClosestHitInput<Context>
     /// allows at most two instances. The actual `instanceCount` can be smaller than this limit.
     ///
     /// @par Constraints
-    /// Equals `Context.TraceContext.AccelerationStructure.levelCount - 1` for the selected
+    /// Equals `Context.AS.levelCount - 1` for the selected
     /// multilevel handle. It is a specialization-time `uint`, not the number of instances in a hit.
-    public static const uint maxInstanceCount =
-        Context.TraceContext.AccelerationStructure.levelCount - 1;
+    public static const uint maxInstanceCount = Context.AS.levelCount - 1;
 
     /// Counts the instances on the current primitive's path.
     ///
@@ -948,17 +946,17 @@ public struct AnyHitInput<Context> : ICommonHitInput
 /// @tparam Context A stage context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `AnyHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.Motion : IEnabledRayMotion`. The motion conformance admits
+/// `Context.AS.Motion : IEnabledRayMotion`. The motion conformance admits
 /// `PrimitiveMotion`, `InstanceMotion`, and `PrimitiveAndInstanceMotion`; `NoMotion`
 /// does not satisfy it.
 public extension<Context> AnyHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.Motion : IEnabledRayMotion
+    where Context.AS.Motion : IEnabledRayMotion
 {
     /// Reads the time supplied by the originating motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Read-only. Available only when `Context.TraceContext.Motion : IEnabledRayMotion`; a
+    /// Read-only. Available only when `Context.AS.Motion : IEnabledRayMotion`; a
     /// `NoMotion` context does not expose this property.
     public property float time
     {
@@ -971,18 +969,17 @@ public extension<Context> AnyHitInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `AnyHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. This equality
-/// selects the portable two-level handle, so a hit path has one instance entry; it does not
-/// admit `MultiLevelAccelerationStructure<N>`. The motion type has no additional constraint.
+/// `Context.AS : ITwoLevelAccelerationStructure`. The portable two-level handle has
+/// one instance entry per hit path for every motion mode.
 public extension<Context> AnyHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure == AccelerationStructure
+    where Context.AS : ITwoLevelAccelerationStructure
 {
     /// Reads the current instance's index within the top-level acceleration structure.
     ///
     /// @par Constraints
     /// Read-only, zero-based instance index. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`, which selects
+    /// `Context.AS : ITwoLevelAccelerationStructure`, which selects
     /// portable two-level traversal with one instance entry per hit path.
     public property uint instanceIndex
     {
@@ -993,7 +990,7 @@ public extension<Context> AnyHitInput<Context>
     ///
     /// @par Constraints
     /// Read-only. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. The value comes
+    /// `Context.AS : ITwoLevelAccelerationStructure`. The value comes
     /// from the instance descriptor and need not equal `instanceIndex`.
     public property uint instanceID
     {
@@ -1004,7 +1001,7 @@ public extension<Context> AnyHitInput<Context>
     ///
     /// @par Constraints
     /// Read-only `RayDesc`; its interval uses the current traversal bounds.
-    /// Available only for `Context.TraceContext.AccelerationStructure == AccelerationStructure`.
+    /// Available only for `Context.AS : ITwoLevelAccelerationStructure`.
     public property RayDesc objectSpaceRay
     {
         get { return getStageInputCandidateObjectSpaceRay(); }
@@ -1016,7 +1013,7 @@ public extension<Context> AnyHitInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `AnyHitInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure`. Only
+/// `Context.AS : IMultiLevelAccelerationStructure`. Only
 /// `MultiLevelAccelerationStructure<N>` supplies that internal conformance; this selects
 /// every supported depth, including direct primitive-AS traversal at `N == 1`.
 /// @par Availability
@@ -1024,7 +1021,7 @@ public extension<Context> AnyHitInput<Context>
 [require(metal)]
 public extension<Context> AnyHitInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure
+    where Context.AS : IMultiLevelAccelerationStructure
 {
     /// Gives the maximum number of instances on a path as a specialization-time constant.
     ///
@@ -1032,10 +1029,9 @@ public extension<Context> AnyHitInput<Context>
     /// allows at most two instances. The actual `instanceCount` can be smaller than this limit.
     ///
     /// @par Constraints
-    /// Equals `Context.TraceContext.AccelerationStructure.levelCount - 1` for the selected
+    /// Equals `Context.AS.levelCount - 1` for the selected
     /// multilevel handle. It is a specialization-time `uint`, not the number of instances in a hit.
-    public static const uint maxInstanceCount =
-        Context.TraceContext.AccelerationStructure.levelCount - 1;
+    public static const uint maxInstanceCount = Context.AS.levelCount - 1;
 
     /// Counts the instances on the current primitive's path.
     ///
@@ -1204,17 +1200,17 @@ public struct IntersectionInput<Context> : ICommonHitInput
 /// @tparam Context A stage context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `IntersectionInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.Motion : IEnabledRayMotion`. The motion conformance admits
+/// `Context.AS.Motion : IEnabledRayMotion`. The motion conformance admits
 /// `PrimitiveMotion`, `InstanceMotion`, and `PrimitiveAndInstanceMotion`; `NoMotion`
 /// does not satisfy it.
 public extension<Context> IntersectionInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.Motion : IEnabledRayMotion
+    where Context.AS.Motion : IEnabledRayMotion
 {
     /// Reads the time supplied by the originating motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Read-only. Available only when `Context.TraceContext.Motion : IEnabledRayMotion`; a
+    /// Read-only. Available only when `Context.AS.Motion : IEnabledRayMotion`; a
     /// `NoMotion` context does not expose this property.
     public property float time
     {
@@ -1227,18 +1223,17 @@ public extension<Context> IntersectionInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `IntersectionInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. This equality
-/// selects the portable two-level handle, so a hit path has one instance entry; it does not
-/// admit `MultiLevelAccelerationStructure<N>`. The motion type has no additional constraint.
+/// `Context.AS : ITwoLevelAccelerationStructure`. The portable two-level handle has
+/// one instance entry per hit path for every motion mode.
 public extension<Context> IntersectionInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure == AccelerationStructure
+    where Context.AS : ITwoLevelAccelerationStructure
 {
     /// Reads the current instance's index within the top-level acceleration structure.
     ///
     /// @par Constraints
     /// Read-only, zero-based instance index. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`, which selects
+    /// `Context.AS : ITwoLevelAccelerationStructure`, which selects
     /// portable two-level traversal with one instance entry per hit path.
     public property uint instanceIndex
     {
@@ -1249,7 +1244,7 @@ public extension<Context> IntersectionInput<Context>
     ///
     /// @par Constraints
     /// Read-only. Available only for
-    /// `Context.TraceContext.AccelerationStructure == AccelerationStructure`. The value comes
+    /// `Context.AS : ITwoLevelAccelerationStructure`. The value comes
     /// from the instance descriptor and need not equal `instanceIndex`.
     public property uint instanceID
     {
@@ -1262,7 +1257,7 @@ public extension<Context> IntersectionInput<Context>
 /// @tparam Context A hit context conforming to `IHitContext`.
 /// @par Specialization
 /// Extends `IntersectionInput<Context>` when `Context : IHitContext` and
-/// `Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure`. Only
+/// `Context.AS : IMultiLevelAccelerationStructure`. Only
 /// `MultiLevelAccelerationStructure<N>` supplies that internal conformance; this selects
 /// every supported depth, including direct primitive-AS traversal at `N == 1`.
 /// @par Availability
@@ -1270,7 +1265,7 @@ public extension<Context> IntersectionInput<Context>
 [require(metal)]
 public extension<Context> IntersectionInput<Context>
     where Context : IHitContext
-    where Context.TraceContext.AccelerationStructure : IMultiLevelAccelerationStructure
+    where Context.AS : IMultiLevelAccelerationStructure
 {
     /// Gives the maximum number of instances on a path as a specialization-time constant.
     ///
@@ -1278,10 +1273,9 @@ public extension<Context> IntersectionInput<Context>
     /// allows at most two instances. The actual `instanceCount` can be smaller than this limit.
     ///
     /// @par Constraints
-    /// Equals `Context.TraceContext.AccelerationStructure.levelCount - 1` for the selected
+    /// Equals `Context.AS.levelCount - 1` for the selected
     /// multilevel handle. It is a specialization-time `uint`, not the number of instances in a hit.
-    public static const uint maxInstanceCount =
-        Context.TraceContext.AccelerationStructure.levelCount - 1;
+    public static const uint maxInstanceCount = Context.AS.levelCount - 1;
 
     /// Counts the instances on the current primitive's path.
     ///
@@ -1450,17 +1444,17 @@ public struct MissInput<Context>
 /// @tparam Context A stage context conforming to `IPayloadContext`.
 /// @par Specialization
 /// Extends `MissInput<Context>` when `Context : IPayloadContext` and
-/// `Context.TraceContext.Motion : IEnabledRayMotion`. The motion conformance admits
+/// `Context.AS.Motion : IEnabledRayMotion`. The motion conformance admits
 /// `PrimitiveMotion`, `InstanceMotion`, and `PrimitiveAndInstanceMotion`; `NoMotion`
 /// does not satisfy it.
 public extension<Context> MissInput<Context>
     where Context : IPayloadContext
-    where Context.TraceContext.Motion : IEnabledRayMotion
+    where Context.AS.Motion : IEnabledRayMotion
 {
     /// Reads the time supplied by the originating motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Read-only. Available only when `Context.TraceContext.Motion : IEnabledRayMotion`; a
+    /// Read-only. Available only when `Context.AS.Motion : IEnabledRayMotion`; a
     /// `NoMotion` context does not expose this property.
     public property float time
     {

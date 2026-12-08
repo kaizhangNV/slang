@@ -32,14 +32,9 @@ SLANG_UNIT_TEST(portableRayTracingD3DRecordBindingAndReflection)
         ConstantBuffer<Material> globalMaterial : register(b3, space0);
         ConstantBuffer<uint> reservedSpace : register(b5, space1);
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct RecordContext<RecordType> : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = float3;
             typealias Record = RecordType;
         }
@@ -300,14 +295,9 @@ SLANG_UNIT_TEST(portableRayTracingSPIRVRecordBindingAndReflection)
         ConstantBuffer<Material> globalMaterial;
         [[vk::shader_record]] ConstantBuffer<Material> nativeRecord;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct RecordContext<RecordType> : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = float3;
             typealias Record = RecordType;
         }
@@ -514,14 +504,9 @@ SLANG_UNIT_TEST(portableRayTracingSPIRVGenericRecordReflection)
         import slang.raytracing.portable;
         type_param T;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct TestContext : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = T;
         }

@@ -18,15 +18,9 @@ struct Attributes
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
     typealias Record = ::Record;
@@ -34,14 +28,14 @@ struct HitContext : rt::IHitContext
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = ::Record;
 }
 
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = ::Record;
 }
@@ -114,9 +108,9 @@ struct Callable : rt::ICallableShader
 // METAL: visible]] void Hit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CLOSESTHIT_CONTEXT:invocation_[0-9]+]])
 // METAL: *(Record_{{[0-9]+}} device*)((ulong)([[CLOSESTHIT_CONTEXT]]->recordData_
 // METAL: visible]] uint Filter_anyhit(
-// METAL: *(Record_{{[0-9]+}} device*)((ulong)({{.*}}->record_
+// METAL: *(Record_{{[0-9]+}} device*)((ulong)({{.*}}->record))
 // METAL: uint [[INTERSECT:portableRTCandidateImplementation_[0-9]+]](void thread* candidateState_
-// METAL: *(Record_{{[0-9]+}} device*)((ulong)({{.*}}->record_
+// METAL: *(Record_{{[0-9]+}} device*)((ulong)({{.*}}->record))
 // METAL: intersection(bounding_box,{{.*}} Intersect_intersection(
 // METAL: [[INTERSECT]](
 // METAL: visible]] void Miss_miss(MissInvocationContext_{{[0-9]+}} thread* [[MISS_CONTEXT:invocation_[0-9]+]])

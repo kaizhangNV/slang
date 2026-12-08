@@ -11,15 +11,9 @@ struct Payload
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<TEST_DEPTH>;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<TEST_DEPTH>;
     typealias Payload = ::Payload;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
@@ -28,7 +22,7 @@ struct HitContext : rt::IHitContext
 // A caller can constrain the handle family with an ordinary equality without naming the internal
 // marker. Both its context and its maximum depth remain generic inside this helper.
 uint readGenericPath<C : rt::IHitContext, let maxLevelCount : int>(rt::ClosestHitInput<C> input)
-    where C.TraceContext.AccelerationStructure == rt::MultiLevelAccelerationStructure<maxLevelCount>
+    where C.AS == rt::MultiLevelAccelerationStructure<maxLevelCount>
 {
     uint result = input.instanceCount;
     for (uint level = 0; level < input.instanceCount; ++level)

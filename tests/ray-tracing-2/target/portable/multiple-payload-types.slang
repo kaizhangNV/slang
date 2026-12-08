@@ -12,22 +12,16 @@ struct OtherPayload { float otherValue; }
 struct UnusedPayload { uint unusedValue; }
 struct LibraryPayload { uint libraryValue; }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct MissContext<T> : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = T;
     typealias Record = void;
 }
 
 struct CallableContext<T> : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = T;
     typealias Record = void;
 }

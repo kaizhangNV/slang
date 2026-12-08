@@ -5,15 +5,9 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float4;
     typealias Record = void;
     typealias Primitive = rt::TrianglePrimitive;
@@ -56,7 +50,7 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

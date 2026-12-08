@@ -11,19 +11,15 @@ import slang.raytracing.portable;
 #define MULTILEVEL 0
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
 #if MULTILEVEL
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<2>;
+typealias SceneAS = rt::MultiLevelAccelerationStructure<2>;
 #else
-    typealias AccelerationStructure = rt::AccelerationStructure;
+typealias SceneAS = rt::AccelerationStructure;
 #endif
-    typealias Motion = rt::NoMotion;
-}
 
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias Payload = uint;
     typealias Record = void;
     typealias Primitive = rt::TrianglePrimitive;
@@ -73,13 +69,13 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 
-TraceContext.AccelerationStructure scene;
+SceneAS scene;
 rt::TraceProgramDescriptor<Schema, 1> program;
 RWStructuredBuffer<uint> output;
 

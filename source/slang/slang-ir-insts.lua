@@ -537,15 +537,13 @@ local insts = {
 							},
 						},
 					},
-					-- Source types have one operand: 0xFFFF for the core native resource, or the maximum
-					-- level count N in [1, 32] for portable traversal. AccelerationStructure and
-					-- MultiLevelAccelerationStructure<2> share [2]. Native RT emitters ignore N.
-					-- Metal replaces portable types with argument buffers. N=1 selects primitive
-					-- traversal, N=2 ordinary instancing, and N>2 multilevel traversal.
+					-- Portable AS types carry their maximum traversal depth and declared motion type.
+					-- Depth 2 denotes ordinary instancing. Depth 1 traverses primitives directly.
+					-- The legacy native AS has the single operand 0xFFFF.
 					{
 						RaytracingAccelerationStructure = {
 							struct_name = "RaytracingAccelerationStructureType",
-							operands = { { "maxLevelCount" } },
+							operands = { { "maxLevelCount" }, { "motionType", "IRType", optional = true } },
 						},
 					},
 					-- The lowered Metal resource needs only instancing/motion tags. Traversal
@@ -781,7 +779,6 @@ local insts = {
 						{ "hitRecordLayout" },
 						{ "schemaWitness" },
 						{ "accelerationStructureType", "IRType" },
-						{ "motionType", "IRType" },
 						{ "hitGroupsType", "IRType" },
 						{ "missShadersType", "IRType" },
 						{ "callableShadersType", "IRType" },
@@ -2589,7 +2586,6 @@ local insts = {
 						{ "recordType", "IRType" },
 						{ "primitiveType", "IRType" },
 						{ "attributesType", "IRType" },
-						{ "motionType", "IRType" },
 					},
 				},
 			},

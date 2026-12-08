@@ -3,55 +3,14 @@ implementing portable;
 namespace rt
 {
 
-/// Describes traversal-wide state shared by every stage selected from one trace program schema.
-///
-/// Payload and shader-record types are stage-specific and therefore belong to stage contexts, not
-/// this common traversal context.
-public interface ITraceContext
-{
-    /// Selects the acceleration-structure topology used by the trace call and its stages.
-    ///
-    /// An interface lets this API support both the portable two-level BVH and targets such as
-    /// Metal that also support multi-level BVHs through `MultiLevelAccelerationStructure`.
-    ///
-    /// @par Constraints
-    /// Must conform to the sealed `IAccelerationStructure` interface. Select the portable
-    /// `rt::AccelerationStructure` handle or a supported `MultiLevelAccelerationStructure<N>`.
-    /// The selected type's target requirements also apply to this context.
-    [KnownBuiltin("RayTracingTraceAccelerationStructure")]
-    associatedtype AccelerationStructure : IAccelerationStructure;
-
-    /// Selects whether traversal uses a ray time and which geometry can move.
-    ///
-    /// @par Constraints
-    /// Must conform to the sealed `IRayMotion` interface. Select `NoMotion`, `PrimitiveMotion`,
-    /// `InstanceMotion`, or `PrimitiveAndInstanceMotion`; the selected type's target and version
-    /// requirements apply to this context. Stage-input `time` additionally requires conformance
-    /// to `IEnabledRayMotion`.
-    [KnownBuiltin("RayTracingTraceMotion")]
-    associatedtype Motion : IRayMotion;
-}
-
-/// Describes the context shared by closest-hit, any-hit, intersection, miss, and callable stages.
-///
-/// It defines two associated-type requirements:
-/// - `TraceContext`: the type that selects the acceleration-structure topology and motion model
-///   for the trace program. It must conform to `ITraceContext`.
-/// - `Record`: the type of application-defined data associated with this stage's shader binding
-///   table (SBT) entry and read through `input.record`. Use `void` when no record data is needed.
+/// Describes the acceleration structure and shader-record data used by a stage.
 public interface IStageContext
 {
-    /// Names the trace call's context type, carried into each stage's type-level contract.
-    ///
-    /// This keeps the acceleration-structure topology and motion model consistent with the schema
-    /// used by `RayTracer`; the context describes types rather than a runtime object.
-    ///
-    /// @par Constraints
-    /// Must conform to `ITraceContext`. When a stage belongs to a program schema, its trace
-    /// context must equal the schema's `TraceContext`; conformance to this interface alone does
-    /// not enforce that cross-stage equality.
-    [KnownBuiltin("RayTracingContextTraceContext")]
-    associatedtype TraceContext : ITraceContext;
+    /// Names the AS type used for the incoming ray. Hit stages use its topology to select
+    /// instance accessors, and hit and miss stages use its motion mode to expose ray time.
+    /// The shader receives traversal data through its input view.
+    [KnownBuiltin("RayTracingContextAS")]
+    associatedtype AS : IAccelerationStructure;
 
     /// Describes the host-supplied record bytes that this stage reads through `input.record`.
     ///
@@ -87,7 +46,7 @@ public interface IPayloadContext : IStageContext
 
 /// Describes the primitive and payload contract shared by every stage in one hit group.
 ///
-/// Conformance to `IPayloadContext` supplies the inherited `TraceContext`, `Record`, and `Payload`
+/// Conformance to `IPayloadContext` supplies the inherited `AS`, `Record`, and `Payload`
 /// requirements. The hit group requires its stage contexts to equal this complete context type.
 public interface IHitContext : IPayloadContext
 {
@@ -105,8 +64,7 @@ public interface IHitContext : IPayloadContext
 
 /// Describes the data and record types used by a callable stage.
 ///
-/// Callable data is independent from ray payload data, but the context still names the common
-/// traversal context so the schema can reject entries from a different trace program.
+/// The callable context names its AS type so `RayTracer.callShader` can check it against the schema.
 public interface ICallableContext : IStageContext
 {
     /// Describes the mutable data supplied by shader code to `RayTracer.callShader`.

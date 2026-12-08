@@ -13,27 +13,22 @@ SLANG_UNIT_TEST(portableRayTracingEntryPointProfiles)
     const char* source = R"(
         import slang.raytracing.portable;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct HitContext : rt::IHitContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = void;
             typealias Primitive = rt::BoundingBoxPrimitive<float2>;
         }
         struct MissContext : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = void;
         }
         struct CallableContext : rt::ICallableContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias CallableData = uint;
             typealias Record = void;
         }

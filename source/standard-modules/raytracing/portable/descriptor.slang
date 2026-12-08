@@ -19,7 +19,7 @@ public enum HitRecordLayout
 /// `RayTracer.trace` or `RayTracer.callShader`. It exposes no fields or public constructor.
 /// The host supplies its value and the records addressed by each trace.
 ///
-/// `Schema` supplies the trace context and the available hit-group, miss, and callable shader
+/// `Schema` supplies the AS type and the available hit-group, miss, and callable shader
 /// types. The host chooses how many records to allocate and which shader each record uses;
 /// several records can use the same shader. Schema-list lengths do not determine the table width.
 ///
@@ -122,9 +122,9 @@ public enum HitRecordLayout
 /// Set the pipeline's maxCallStackDepth for the longest indirect call chain: procedural
 /// Intersection calling AnyHit requires at least two levels; nested traces/callables need more.
 ///
-/// Compile related traces and native callbacks with the same TraceContext and target capabilities.
+/// Compile related traces and native callbacks with the same AS type and target capabilities.
 /// Their shared tag profile includes triangle_data, curve_data when metallib_3_1 is enabled, and
-/// world_space_data when instancing is enabled. TraceContext supplies depth and motion; explicit
+/// world_space_data when instancing is enabled. The AS type supplies depth and motion; explicit
 /// metal_raytracing_extended_limits enables extended_limits. Schema/body-based tag reduction is
 /// not implemented. Ordinary global resources must also share the same component layout.
 ///
@@ -132,8 +132,8 @@ public enum HitRecordLayout
 /// records because their native selectors use four bits. Classic Metal IFT tracing has no such
 /// four-bit restriction. These target limits do not restrict a descriptor's source declaration.
 ///
-/// @tparam Schema A type conforming to ITraceProgramSchema. Its TraceContext selects acceleration
-/// structure and motion types; HitGroups, MissShaders, and CallableShaders name available shaders.
+/// @tparam Schema A type conforming to ITraceProgramSchema. Its AS selects the topology and motion
+/// mode; HitGroups, MissShaders, and CallableShaders name available shaders.
 /// @tparam rayTypeCount Required positive integer giving the number of ray-type columns in the
 /// hit-record table. It has no default and is independent of the number of shaders in Schema.
 /// @tparam hitRecordLayout Defaults to PerGeometry, which uses rayTypeCount as the geometry
@@ -152,7 +152,7 @@ public struct TraceProgramDescriptor<
 ///
 /// This opaque type reserves the flexible descriptor API. Trace/callable overloads and target
 /// code generation are not implemented yet; declaring the type does not enable Metal IFB support.
-/// @tparam Schema The trace context and shader lists describing the bound program.
+/// @tparam Schema The AS type and shader lists describing the bound program.
 /// @category raytracing
 __magic_type(FlexibleTraceProgramDescriptorType)
 __intrinsic_type(FlexibleTraceProgramDescriptor)

@@ -14,15 +14,9 @@ import slang.raytracing.portable;
 #define TEST_NOINLINE_TRACE 1
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = float4;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -30,7 +24,7 @@ struct HitContext : rt::IHitContext
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = void;
 }
@@ -90,7 +84,7 @@ struct TriangleGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<TriangleGroup>;
     typealias MissShaders = rt::MissShaderList<SecondaryMiss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

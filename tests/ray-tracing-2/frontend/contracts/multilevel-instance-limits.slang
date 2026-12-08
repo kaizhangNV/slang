@@ -17,22 +17,16 @@
 //TWO-DAG: return 2U;
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<TEST_DEPTH>;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<TEST_DEPTH>;
     typealias Payload = void;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
 }
 
 uint readGenericLimit<C : rt::IHitContext, let depth : int>()
-    where C.TraceContext.AccelerationStructure == rt::MultiLevelAccelerationStructure<depth>
+    where C.AS == rt::MultiLevelAccelerationStructure<depth>
 {
     // Include a sentinel slot so direct primitive-AS traversal does not need a zero-length array.
     uint storage[rt::ClosestHitInput<C>.maxInstanceCount + 1] = {};
@@ -43,7 +37,7 @@ uint readGenericLimit<C : rt::IHitContext, let depth : int>()
 [require(metal, portable_closesthit)]
 export uint closestHitLimit()
 {
-    static_assert(TraceContext.AccelerationStructure.levelCount == TEST_DEPTH, "AS level count");
+    static_assert(rt::MultiLevelAccelerationStructure<TEST_DEPTH>.levelCount == TEST_DEPTH, "AS level count");
     static_assert(
         rt::ClosestHitInput<HitContext>.maxInstanceCount == TEST_MAX_INSTANCES,
         "Closest-hit instance limit");

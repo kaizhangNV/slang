@@ -16,7 +16,7 @@ namespace Metal
 /// Builds the fixed signature used by procedural AnyHit providers and their VFT.
 IRFuncType* getAnyHitFunctionSignature(IRBuilder& builder);
 
-/// Compiles the selected candidate stage using its checked primitive and trace context.
+/// Builds the candidate adapter using the stage's declared primitive and AS types.
 /// Triangle/curve AnyHit and procedural Intersection become native intersection callbacks;
 /// procedural AnyHit remains a visible provider called by ReportHit.
 VisibleAdapter createSelectedCandidateAdapter(

@@ -4683,13 +4683,6 @@ err(
 )
 
 err(
-    "metal-ray-tracing-acceleration-structure-motion-conflict",
-    38099,
-    "incompatible Metal acceleration-structure requirements",
-    span { loc = "location", message = "traces sharing this acceleration-structure value or storage require incompatible native motion types" }
-)
-
-err(
     "metal-ray-tracing-unbound-invocation",
     38111,
     "Metal ray-tracing operation has no stage invocation ABI; compile into a selected stage/schema or serialize the module for later linking",

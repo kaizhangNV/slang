@@ -29,22 +29,16 @@ import slang.raytracing.portable;
 // CHECK-NEXT: [nameHint("rt.MissShaderList")]
 // CHECK-NEXT: struct {{%[A-Za-z0-9_]+}} : Type;
 
-// The descriptor retains its schema identity. schema-contract.slang also checks its five
+// The descriptor retains its schema identity. schema-contract.slang also checks its four
 // schema-type operands and the concrete list decorations after specialization.
 // CHECK: TraceProgramDescriptor(%Schema,
 
 struct Payload { uint value; }
 struct Attributes { float distance; }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
@@ -66,7 +60,7 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;

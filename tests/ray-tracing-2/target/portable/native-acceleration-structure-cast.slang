@@ -14,28 +14,24 @@ import slang.raytracing.portable;
 #define STORED_HANDLE 0
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
 #if MOTION
-    typealias Motion = rt::InstanceMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::InstanceMotion>;
 #else
-    typealias Motion = rt::NoMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::NoMotion>;
 #endif
-}
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 
 #if STORED_HANDLE
-StructuredBuffer<rt::AccelerationStructure.Handle> scenes;
+StructuredBuffer<SceneAS.Handle> scenes;
 #else
-rt::AccelerationStructure scene;
+SceneAS scene;
 #endif
 RaytracingAccelerationStructure queryScene;
 rt::TraceProgramDescriptor<Schema, 1> program;
@@ -44,7 +40,7 @@ RWStructuredBuffer<uint> output;
 // Keep a portable AS parameter across a helper boundary. Native tracing needs only a view
 // of this same resource value; converting it must not rewrite the parameter's IR type.
 [noinline]
-void traceSelected(rt::AccelerationStructure selected, rt::RayTraversalDesc ray, inout uint payload)
+void traceSelected(SceneAS selected, rt::RayTraversalDesc ray, inout uint payload)
 {
     rt::RayTracer<Schema> tracer;
     tracer.trace(ray, selected, program, payload);
@@ -60,9 +56,9 @@ void RayGeneration()
     ray.time = 0.5;
     uint payload = 0;
 #if STORED_HANDLE
-    rt::AccelerationStructure selected = scenes[0];
+    SceneAS selected = scenes[0];
 #else
-    rt::AccelerationStructure selected = scene;
+    SceneAS selected = scene;
 #endif
     traceSelected(selected, ray, payload);
 
@@ -73,14 +69,14 @@ void RayGeneration()
     output[0] = payload + query.CommittedInstanceIndex();
 }
 
-// Immediately before emission, the helper parameter and global still use AS(2). Only the
-// operand passed to the native intrinsic has the AS(0xFFFF) view; no type-normalization pass ran.
+// The helper parameter and global retain the portable NoMotion AS type through emission. The
+// operand passed to the native intrinsic receives the AS(0xFFFF) view.
 // IR: ### AFTER collectMetadata:
 // IR: func %traceSelected
-// IR: param [[SELECTED:%[A-Za-z0-9_]+]] : RaytracingAccelerationStructure(2 : Int)
+// IR: param [[SELECTED:%[A-Za-z0-9_]+]] : RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion)
 // IR: let [[NATIVE:%[A-Za-z0-9_]+]] : RaytracingAccelerationStructure(65535 : Int) = castToNativeAccelerationStructure([[SELECTED]])
 // IR: call {{%[A-Za-z0-9_]+}}([[NATIVE]],
-// IR-DAG: let %scene : RaytracingAccelerationStructure(2 : Int) = global_param
+// IR-DAG: let %scene : RaytracingAccelerationStructure(2 : Int, %rtx5FNoMotion) = global_param
 // IR-DAG: let %queryScene : RaytracingAccelerationStructure(65535 : Int) = global_param
 
 // Even at -O0 the native resource is passed directly, with no resource bit-cast helper.

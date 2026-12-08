@@ -3,15 +3,9 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<3>;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<3>;
     typealias Payload = void;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;

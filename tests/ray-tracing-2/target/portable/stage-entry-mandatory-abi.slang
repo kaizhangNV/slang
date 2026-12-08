@@ -27,15 +27,9 @@ struct Attributes
     float2 uv;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct CustomHitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
     typealias Record = void;
@@ -43,7 +37,7 @@ struct CustomHitContext : rt::IHitContext
 
 struct TriangleHitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -51,14 +45,14 @@ struct TriangleHitContext : rt::IHitContext
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
 }
 
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = void;
 }

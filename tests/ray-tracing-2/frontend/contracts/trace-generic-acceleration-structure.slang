@@ -17,15 +17,9 @@ struct Payload
     uint value;
 }
 
-struct TraceContext<A : rt::IAccelerationStructure> : rt::ITraceContext
-{
-    typealias AccelerationStructure = A;
-    typealias Motion = rt::TEST_MOTION;
-}
-
 struct Schema<A : rt::IAccelerationStructure> : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext<A>;
+    typealias AS = A;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -35,6 +29,7 @@ void traceRays<A : rt::IAccelerationStructure>(
     A scene,
     rt::TraceProgramDescriptor<Schema<A>, 1> descriptor,
     inout Payload payload)
+    where A.Motion == rt::TEST_MOTION
 {
     rt::RayTracer<Schema<A>> tracer;
     tracer.trace({}, scene, descriptor, payload);
@@ -42,14 +37,14 @@ void traceRays<A : rt::IAccelerationStructure>(
 }
 
 #ifdef TEST_MULTILEVEL
-typealias Scene = rt::MultiLevelAccelerationStructure<3>;
+typealias Scene = rt::MultiLevelAccelerationStructure<3, rt::TEST_MOTION>;
 #else
-typealias Scene = rt::AccelerationStructure;
+typealias Scene = rt::AccelerationStructure<rt::TEST_MOTION>;
 #endif
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext<Scene>;
+    typealias AS = Scene;
     typealias Payload = ::Payload;
     typealias Record = void;
 }

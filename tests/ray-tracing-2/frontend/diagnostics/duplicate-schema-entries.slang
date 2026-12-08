@@ -7,15 +7,9 @@ struct Payload
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -31,7 +25,7 @@ struct HitGroup : rt::IHitGroup
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
 }
@@ -44,7 +38,7 @@ struct Miss : rt::IMissShader
 
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = void;
 }
@@ -59,7 +53,7 @@ struct Callable : rt::ICallableShader
 // invalid; the host can instead reference the same listed implementation from multiple SBT records.
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::HitGroupList<HitGroup, HitGroup>;
 //CHECK:      ^^^^^^^^^ duplicate structural ray-tracing entry
 //CHECK:      ^^^^^^^^^ hit-group entry 'HitGroup' is listed more than once in schema 'Schema'

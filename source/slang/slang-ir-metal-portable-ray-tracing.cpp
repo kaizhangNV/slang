@@ -44,7 +44,7 @@ struct TraceProgramDescriptor : RefObject
     // of type TraceProgramDescriptor<MySchema, 2> must acquire the same argument-buffer type.
     IRTraceProgramDescriptorType* sourceType = nullptr;
 
-    // Resolved acceleration-structure and motion types, hit groups, miss shaders, and callable
+    // Declared acceleration-structure type, hit groups, miss shaders, and callable
     // shaders. These describe stages compiled separately from ray generation. For example,
     // the miss list supplies each Record type so lowering can size entries without a shader body.
     Schema schema;
@@ -236,7 +236,7 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     programDescriptor.sourceType = type;
     programDescriptor.header = &header;
     programDescriptor.target = target;
-    // Read the concrete acceleration-structure and motion types, each hit group's Payload,
+    // Read the declared acceleration-structure type, each hit group's Payload,
     // Record, Primitive and Attributes, and the ordered miss/callable Record lists. The hit
     // groups also say whether closest-hit, any-hit and intersection shaders are present.
     readSchemaContract(type, programDescriptor.schema);
@@ -244,16 +244,16 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     // Translate the declared acceleration-structure topology and motion mode into Metal options
     // such as instancing and primitive_motion, plus a native traversal-depth limit. Check that
     // the target supports these choices.
-    TraceContextRequirements contextRequirements;
-    if (!getTraceContextRequirements(
-            programDescriptor.schema,
+    TraversalRequirements requirements;
+    if (!getTraversalRequirements(
+            programDescriptor.schema.accelerationStructure,
             target,
             useSite,
             sink,
-            contextRequirements))
+            requirements))
         return nullptr;
-    programDescriptor.tags = contextRequirements.tags;
-    programDescriptor.maxLevels = contextRequirements.maxLevels;
+    programDescriptor.tags = requirements.tags;
+    programDescriptor.maxLevels = requirements.maxLevels;
     bool firstGeometry = true;
     for (auto& group : programDescriptor.schema.hitGroups)
     {
@@ -700,7 +700,7 @@ void lowerMetalPortableRayTracing(
     }
 
     // 2. Read each schema and prepare its Metal types.
-    // Read acceleration-structure and motion types, plus the lists' concrete types, including
+    // Read the acceleration-structure type, plus the lists' concrete types, including
     // Payload, Record, Primitive and Attributes. Compute record strides and stage signatures,
     // then choose Metal acceleration-structure types and create descriptor table types.
     Dictionary<IRTraceProgramDescriptorType*, RefPtr<TraceProgramDescriptor>> programDescriptors;
@@ -742,19 +742,8 @@ void lowerMetalPortableRayTracing(
     for (auto& pair : programDescriptors)
         if (!pair.second)
             return;
-    List<AccelerationStructureUse> accelerationStructures;
-    for (auto trace : traces)
-    {
-        auto type = cast<IRTraceProgramDescriptorType>(trace->getDescriptor()->getDataType());
-        accelerationStructures.add(
-            {trace->getAccelerationStructure(), programDescriptors.getValue(type)->tags, trace});
-    }
     List<MetalRTAccelerationStructureResources> accelerationStructureResources;
-    if (!physicalizeAccelerationStructures(
-            module,
-            accelerationStructures,
-            sink,
-            accelerationStructureResources))
+    if (!physicalizeAccelerationStructures(module, sink, accelerationStructureResources))
         return;
     Dictionary<IRType*, const MetalRTAccelerationStructureResources*> resourcesByAccelerationType;
     List<MetalRTArgumentBufferResources> accelerationStructureLayouts;

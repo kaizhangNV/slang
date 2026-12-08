@@ -3,7 +3,7 @@ implementing portable;
 namespace rt
 {
 
-/// Identifies the motion model used by every trace and stage in a program schema.
+/// Identifies the motion supported by a portable acceleration structure.
 ///
 /// Applications select one of the standard motion types below. The interface is sealed because
 /// lowering must map each motion model to a known target ABI.
@@ -100,7 +100,7 @@ public typealias RayDesc = RayDesc;
 ///
 /// A program schema defines which stage programs are available. The descriptor fixes the geometry
 /// multiplier; `rayType` and `missIndex` select runtime records from the host-built SBT. `time` is
-/// consumed only by a motion-enabled trace context.
+/// consumed when tracing a motion-enabled acceleration structure.
 public struct RayTraversalDesc
 {
     /// Supplies the ray origin, direction, and traversal interval.
@@ -113,9 +113,8 @@ public struct RayTraversalDesc
     /// Supplies the sampling time for a motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Consumed when the selected motion model implements `IEnabledRayMotion`; a `NoMotion`
-    /// context does not consume it. This `float` field adds no range check, so the caller must use
-    /// the time domain expected by the target's acceleration structure.
+    /// Consumed when the selected AS motion type implements `IEnabledRayMotion`. The caller must
+    /// use the time domain expected by the target acceleration structure.
     public float time;
 
     /// Combines the core module's `RAY_FLAG` constants with bitwise OR; `RAY_FLAG` is a `uint`.
@@ -161,16 +160,24 @@ public struct RayTraversalDesc
     public uint missIndex;
 }
 
-/// Identifies an acceleration-structure topology understood by structural tracing.
+/// Identifies the topology and motion supported by a portable acceleration structure.
 ///
 /// The interface is sealed because lowering needs to know the topology when constructing the
 /// target's traversal and resource types.
 ///
 /// @par Constraints
-/// Only the standard library can add conforming types. A trace context's `AccelerationStructure`
-/// associated type must satisfy this contract.
+/// Only the standard library can add conforming types.
 [sealed]
-public interface IAccelerationStructure {}
+public interface IAccelerationStructure
+{
+    /// Selects which primitives or instances may move. A trace samples a motion-enabled AS at
+    /// `RayTraversalDesc.time`, including when that value is zero.
+    associatedtype Motion : IRayMotion;
+}
+
+/// Selects the scalar instance accessors for every motion mode of the portable two-level AS.
+[sealed]
+internal interface ITwoLevelAccelerationStructure : IAccelerationStructure {}
 
 /// Represents two-level TLAS-to-BLAS traversal, or Metal IAS-to-primitive-AS traversal.
 ///
@@ -180,17 +187,19 @@ public interface IAccelerationStructure {}
 /// lets one trace program select different acceleration structures with different instance data.
 /// The core type retains its native Metal representation for APIs such as `RayQuery`.
 ///
+/// @tparam M Motion supported by this AS, defaulting to `NoMotion`.
 /// @par Constraints
 /// Conforms to the sealed `IAccelerationStructure` contract. `Handle` can be stored in ordinary
 /// buffer data and resolves to this resource through the usual descriptor-handle operations.
 __intrinsic_type(RaytracingAccelerationStructure, 2)
 [KnownBuiltin("RayTracingAccelerationStructure")]
-public struct AccelerationStructure
-    : IAccelerationStructure, __IDynamicResourceCastable<__DynamicResourceKind.General>
+public struct AccelerationStructure<M : IRayMotion = NoMotion>
+    : ITwoLevelAccelerationStructure, __IDynamicResourceCastable<__DynamicResourceKind.General>
 {
+    public typealias Motion = M;
     public static const DescriptorKind kind = DescriptorKind.AccelerationStructure;
     public static const DescriptorAccess descriptorAccess = DescriptorAccess.Read;
-    public typealias Handle = DescriptorHandle<AccelerationStructure>;
+    public typealias Handle = DescriptorHandle<AccelerationStructure<M>>;
 
     // Match kConversionCost_ImplicitDereference in the core resource Handle constructors.
     __implicit_conversion(10)
@@ -232,6 +241,7 @@ internal interface IMultiLevelAccelerationStructure : IAccelerationStructure
 ///
 /// @tparam maxLevelCount Maximum depth, including the final primitive acceleration structure.
 /// This integer parameter is a type-level constant, not the runtime number of instances hit.
+/// @tparam M Motion supported by this AS, defaulting to `NoMotion`.
 ///
 /// @par Constraints
 /// Requires Metal and conforms to the internal `IMultiLevelAccelerationStructure` contract,
@@ -240,9 +250,11 @@ internal interface IMultiLevelAccelerationStructure : IAccelerationStructure
 [require(metal)]
 __intrinsic_type(RaytracingAccelerationStructure)
 [KnownBuiltin("RayTracingMultiLevelAccelerationStructure")]
-public struct MultiLevelAccelerationStructure<let maxLevelCount : int>
+public struct MultiLevelAccelerationStructure<let maxLevelCount : int, M : IRayMotion = NoMotion>
     : IMultiLevelAccelerationStructure
 {
+    public typealias Motion = M;
+
     /// Gives the maximum acceleration-structure depth, including the primitive level.
     ///
     /// @par Constraints

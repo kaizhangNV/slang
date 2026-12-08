@@ -41,7 +41,6 @@ struct SchemaHitGroup
 struct Schema
 {
     IRType* accelerationStructure = nullptr;
-    IRType* motion = nullptr;
     List<SchemaHitGroup> hitGroups;
     List<SchemaStage> missShaders;
     List<SchemaStage> callableShaders;

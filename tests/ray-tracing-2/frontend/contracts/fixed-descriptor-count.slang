@@ -29,19 +29,15 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
 #ifdef MOTION
-    typealias Motion = rt::InstanceMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::InstanceMotion>;
 #else
-    typealias Motion = rt::NoMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::NoMotion>;
 #endif
-}
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -60,7 +56,7 @@ ParameterBlock<Holder<COUNT, rt::HitRecordLayout.SharedAcrossGeometries>> holder
 #else
 ParameterBlock<Holder<COUNT, rt::HitRecordLayout.PerGeometry>> holder;
 #endif
-rt::AccelerationStructure scene;
+SceneAS scene;
 RWStructuredBuffer<uint> output;
 [shader("raygeneration")]
 void main()

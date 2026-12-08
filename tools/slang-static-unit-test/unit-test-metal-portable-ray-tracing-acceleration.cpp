@@ -6,9 +6,20 @@
 
 using namespace Slang;
 
-// This fixture deliberately retains the value and storage edges that ordinary optimization can
-// remove before code generation: a helper select/return, aggregate construction/extraction,
-// and a stored local. The common source resource type must not join unrelated globals or fields.
+static IRType* makeMotionType(IRBuilder& builder, KnownBuiltinDeclName role)
+{
+    auto type = builder.createStructType();
+    builder.addKnownBuiltinDecoration(type, role);
+    return type;
+}
+
+static IRType* getPortableASType(IRBuilder& builder, int depth, IRType* motion)
+{
+    IRInst* operands[] = {builder.getIntValue(builder.getIntType(), depth), motion};
+    return builder.getType(kIROp_RaytracingAccelerationStructureType, 2, operands);
+}
+
+// A typed AS retains its motion mode through calls, aggregate fields, selects and local storage.
 SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
 {
     StaticUnitTestEnv env(unitTestContext);
@@ -16,21 +27,20 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
     auto module = fixture.getModule();
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    IRInst* topology = builder.getIntValue(builder.getIntType(), 2);
-    auto sourceType = builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &topology);
+    auto motion = makeMotionType(builder, KnownBuiltinDeclName::RayTracingPrimitiveMotion);
+    auto sourceType = getPortableASType(builder, 2, motion);
     IRInst* nativeTopology = builder.getIntValue(builder.getIntType(), 0xFFFF);
     auto nativeType =
         builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &nativeTopology);
     auto nativeScene = builder.createGlobalParam(nativeType);
     auto first = builder.createGlobalParam(sourceType);
     auto second = builder.createGlobalParam(sourceType);
-    auto independent = builder.createGlobalParam(sourceType);
+    auto noMotion = makeMotionType(builder, KnownBuiltinDeclName::RayTracingNoMotion);
+    auto staticType = getPortableASType(builder, 2, noMotion);
+    auto independent = builder.createGlobalParam(staticType);
     // Different traversal depths share the same native AS type when their tags agree.
-    IRInst* threeLevels = builder.getIntValue(builder.getIntType(), 3);
-    IRInst* fourLevels = builder.getIntValue(builder.getIntType(), 4);
-    auto threeLevelType =
-        builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &threeLevels);
-    auto fourLevelType = builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &fourLevels);
+    auto threeLevelType = getPortableASType(builder, 3, motion);
+    auto fourLevelType = getPortableASType(builder, 4, motion);
     auto threeLevelScene = builder.createGlobalParam(threeLevelType);
     auto fourLevelScene = builder.createGlobalParam(fourLevelType);
     auto condition = builder.createGlobalParam(builder.getBoolType());
@@ -39,7 +49,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
     auto field = builder.createStructField(holder, fieldKey, sourceType);
     // Specializations of one source aggregate can share a key, but not a concrete field.
     auto unrelatedHolder = builder.createStructType();
-    auto unrelatedField = builder.createStructField(unrelatedHolder, fieldKey, sourceType);
+    auto unrelatedField = builder.createStructField(unrelatedHolder, fieldKey, staticType);
 
     auto helper = builder.createFunc();
     IRType* parameterTypes[] = {sourceType, sourceType, builder.getBoolType()};
@@ -68,31 +78,17 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
     auto loaded = builder.emitLoad(storage);
     builder.emitReturn();
 
-    List<PortableRT::Metal::AccelerationStructureUse> uses;
     auto moving = UInt(MetalRTTag::Instancing) | UInt(MetalRTTag::PrimitiveMotion);
-    uses.add({loaded, moving, loaded});
-    uses.add({independent, UInt(MetalRTTag::Instancing), independent});
-    uses.add({threeLevelScene, moving, threeLevelScene});
-    uses.add({fourLevelScene, moving, fourLevelScene});
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
     SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, uses, &sink, resources));
+        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loaded->getDataType();
-    SLANG_CHECK(physicalType != sourceType);
     SLANG_CHECK(physicalType->getOp() == kIROp_ParameterBlockType);
     SLANG_CHECK(threeLevelScene->getDataType() == physicalType);
     SLANG_CHECK(fourLevelScene->getDataType() == physicalType);
     SLANG_CHECK(resources.getCount() == 2); // One wrapper per moving/static native tag mask.
-    // Source types retain their depth for traversal even when native resource tags agree.
-    SLANG_CHECK(sourceType->getOperandCount() == 1);
-    SLANG_CHECK(getIntVal(sourceType->getOperand(0)) == 2);
-    SLANG_CHECK(threeLevelType != fourLevelType);
-    SLANG_CHECK(threeLevelType->getOperandCount() == 1);
-    SLANG_CHECK(getIntVal(threeLevelType->getOperand(0)) == 3);
-    SLANG_CHECK(fourLevelType->getOperandCount() == 1);
-    SLANG_CHECK(getIntVal(fourLevelType->getOperand(0)) == 4);
     bool foundMovingResources = false;
     for (const auto& resource : resources)
     {
@@ -121,7 +117,7 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureComponents)
     SLANG_CHECK(cast<IRFuncType>(helper->getDataType())->getResultType() == physicalType);
     SLANG_CHECK(independent->getDataType() != physicalType);
     SLANG_CHECK(unrelatedField->getFieldType()->getOp() == kIROp_ParameterBlockType);
-    SLANG_CHECK(unrelatedField->getFieldType() != physicalType);
+    SLANG_CHECK(unrelatedField->getFieldType() == independent->getDataType());
     SLANG_CHECK(nativeScene->getDataType() == nativeType);
 }
 
@@ -134,8 +130,8 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureArrays)
     auto module = fixture.getModule();
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    IRInst* topology = builder.getIntValue(builder.getIntType(), 2);
-    auto sourceType = builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &topology);
+    auto motion = makeMotionType(builder, KnownBuiltinDeclName::RayTracingPrimitiveMotion);
+    auto sourceType = getPortableASType(builder, 2, motion);
     auto count = builder.getIntValue(builder.getIntType(), 2);
     auto stride = builder.getIntValue(builder.getIntType(), 16);
     auto arrayType = builder.getArrayType(sourceType, count, stride);
@@ -159,17 +155,13 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureArrays)
     auto loaded = builder.emitLoad(address);
     builder.emitReturn();
 
-    auto moving = UInt(MetalRTTag::Instancing) | UInt(MetalRTTag::PrimitiveMotion);
-    List<PortableRT::Metal::AccelerationStructureUse> uses;
-    uses.add({loaded, moving, loaded});
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
     SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, uses, &sink, resources));
+        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loaded->getDataType();
     auto physicalArray = cast<IRArrayType>(aggregate->getDataType());
-    SLANG_CHECK(physicalArray != arrayType);
     SLANG_CHECK(physicalArray->getElementType() == physicalType);
     SLANG_CHECK(physicalArray->getElementCount() == count);
     SLANG_CHECK(physicalArray->getArrayStride() == stride);
@@ -181,30 +173,59 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureArrays)
     SLANG_CHECK(cast<IRPtrTypeBase>(address->getDataType())->getValueType() == physicalType);
     auto independentArray = cast<IRArrayType>(independent->getDataType());
     SLANG_CHECK(independentArray->getElementType()->getOp() == kIROp_ParameterBlockType);
-    SLANG_CHECK(independentArray->getElementType() != physicalType);
+    SLANG_CHECK(independentArray->getElementType() == physicalType);
     SLANG_CHECK(independentArray->getElementCount() == count);
     SLANG_CHECK(independentArray->getArrayStride() == stride);
 }
 
-// One bound structure cannot serve traces that require two incompatible native motion types.
-SLANG_UNIT_TEST(metalPortableAccelerationStructureMotionConflict)
+// The AS declaration supplies the native resource signature even if no ray traces this global.
+SLANG_UNIT_TEST(metalPortableAccelerationStructureDeclaredMotion)
 {
     StaticUnitTestEnv env(unitTestContext);
     IRFixtureBuilder fixture(env.getSessionImpl());
     auto module = fixture.getModule();
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    IRInst* topology = builder.getIntValue(builder.getIntType(), 2);
-    auto sourceType = builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &topology);
-    auto first = builder.createGlobalParam(sourceType);
-    List<PortableRT::Metal::AccelerationStructureUse> uses;
-    uses.add({first, UInt(MetalRTTag::Instancing), first});
-    uses.add({first, UInt(MetalRTTag::Instancing) | UInt(MetalRTTag::PrimitiveMotion), first});
+
+    const UInt primitive = UInt(MetalRTTag::PrimitiveMotion);
+    const UInt instance = UInt(MetalRTTag::InstanceMotion);
+    const UInt instancing = UInt(MetalRTTag::Instancing);
+    struct Case
+    {
+        KnownBuiltinDeclName motion;
+        UInt expectedTags;
+    };
+    Case cases[] = {
+        {KnownBuiltinDeclName::RayTracingNoMotion, instancing},
+        {KnownBuiltinDeclName::RayTracingPrimitiveMotion, instancing | primitive},
+        {KnownBuiltinDeclName::RayTracingInstanceMotion, instancing | instance},
+        {KnownBuiltinDeclName::RayTracingPrimitiveAndInstanceMotion,
+         instancing | primitive | instance},
+    };
+    List<IRGlobalParam*> scenes;
+    for (const auto& test : cases)
+    {
+        auto motion = makeMotionType(builder, test.motion);
+        scenes.add(builder.createGlobalParam(getPortableASType(builder, 2, motion)));
+    }
+
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
-    SLANG_CHECK(
-        !PortableRT::Metal::physicalizeAccelerationStructures(module, uses, &sink, resources));
-    SLANG_CHECK(sink.getErrorCount() == 1);
+    SLANG_CHECK_ABORT(
+        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
+    SLANG_CHECK(sink.getErrorCount() == 0);
+    SLANG_CHECK(resources.getCount() == scenes.getCount());
+    for (Index i = 0; i < scenes.getCount(); ++i)
+    {
+        auto index = resources.findFirstIndex(
+            [&](const auto& resource)
+            { return resource.physicalParameterBlockType == scenes[i]->getDataType(); });
+        SLANG_CHECK_ABORT(index >= 0);
+        auto nativeAS =
+            as<IRMetalAccelerationStructureType>(resources[index].nativeASField->getFieldType());
+        SLANG_CHECK_ABORT(nativeAS);
+        SLANG_CHECK(nativeAS->getTagMask()->getValue() == cases[i].expectedTags);
+    }
 }
 
 // Loading a descriptor handle must recover the whole portable binding. Its stored resource type
@@ -216,8 +237,8 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureHandles)
     auto module = fixture.getModule();
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    IRInst* topology = builder.getIntValue(builder.getIntType(), 2);
-    auto sourceType = builder.getType(kIROp_RaytracingAccelerationStructureType, 1, &topology);
+    auto motion = makeMotionType(builder, KnownBuiltinDeclName::RayTracingPrimitiveMotion);
+    auto sourceType = getPortableASType(builder, 2, motion);
     IRInst* resourceType = sourceType;
     auto handleType = builder.getType(kIROp_DescriptorHandleType, 1, &resourceType);
     auto first = builder.createGlobalParam(sourceType);
@@ -238,13 +259,10 @@ SLANG_UNIT_TEST(metalPortableAccelerationStructureHandles)
         &loadedHandle);
     builder.emitReturn();
 
-    auto moving = UInt(MetalRTTag::Instancing) | UInt(MetalRTTag::PrimitiveMotion);
-    List<PortableRT::Metal::AccelerationStructureUse> uses;
-    uses.add({loadedResource, moving, loadedResource});
     DiagnosticSink sink;
     List<PortableRT::Metal::MetalRTAccelerationStructureResources> resources;
     SLANG_CHECK_ABORT(
-        PortableRT::Metal::physicalizeAccelerationStructures(module, uses, &sink, resources));
+        PortableRT::Metal::physicalizeAccelerationStructures(module, &sink, resources));
     SLANG_CHECK(sink.getErrorCount() == 0);
     auto physicalType = loadedResource->getDataType();
     SLANG_CHECK(physicalType->getOp() == kIROp_ParameterBlockType);

@@ -15,15 +15,9 @@
 //NONEMPTY-DAG: return int(3);
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = void;
@@ -39,7 +33,7 @@ struct HitGroup : rt::IHitGroup
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = void;
 }
@@ -52,7 +46,7 @@ struct Miss<let index : int> : rt::IMissShader
 
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = void;
 }
@@ -65,7 +59,7 @@ struct Callable<let index : int> : rt::ICallableShader
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
 #if LIST_KIND == 0
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
@@ -86,7 +80,7 @@ struct ListCounts<Hits : rt::IHitGroupList,
                   Misses : rt::IMissShaderList,
                   Callables : rt::ICallableShaderList> : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = Hits;
     typealias MissShaders = Misses;
     typealias CallableShaders = Callables;
@@ -98,7 +92,7 @@ struct ListCounts<Hits : rt::IHitGroupList,
 
 struct SchemaCounts<S : rt::ITraceProgramSchema> : rt::ITraceProgramSchema
 {
-    typealias TraceContext = S.TraceContext;
+    typealias AS = S.AS;
     typealias HitGroups = S.HitGroups;
     typealias MissShaders = S.MissShaders;
     typealias CallableShaders = S.CallableShaders;

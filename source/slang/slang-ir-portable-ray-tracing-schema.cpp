@@ -85,7 +85,6 @@ void readSchemaContract(IRTraceProgramDescriptorType* descriptorType, Schema& ou
     // linking. Here the operands are already the resulting canonical types, not tables to inspect.
     Schema result;
     result.accelerationStructure = descriptorType->getAccelerationStructureType();
-    result.motion = descriptorType->getMotionType();
 
     auto hitList = _getList(descriptorType->getHitGroupsType());
     auto entryTypes = cast<IRTypePack>(hitList->getTypepack());

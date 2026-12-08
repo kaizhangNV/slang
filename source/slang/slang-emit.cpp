@@ -704,16 +704,11 @@ void calcRequiredLoweringPassSet(
             Diagnostics::FlexibleTraceProgramDescriptorUnimplemented{.location = inst->sourceLoc});
         break;
     case kIROp_RaytracingAccelerationStructureType:
-        // On Metal, a portable AS declaration needs an argument buffer even when this entry
-        // does not trace. The core AS(0xFFFF) keeps its native resource binding. Other targets
-        // emit both AS types directly and need no lowering for these declarations.
-        SLANG_RELEASE_ASSERT(inst->getOperandCount() == 1);
-        if (isMetalTarget(codeGenContext->getTargetReq()))
-        {
-            if (auto levelCount = as<IRIntLit>(inst->getOperand(0));
-                !levelCount || levelCount->getValue() != 0xFFFF)
-                result.portableRayTracing = true;
-        }
+        // Lower portable AS declarations even when this entry never traces. Only portable
+        // AS types carry a motion operand. Native RayQuery uses its ordinary resource binding.
+        if (isMetalTarget(codeGenContext->getTargetReq()) &&
+            cast<IRRaytracingAccelerationStructureType>(inst)->getMotionType())
+            result.portableRayTracing = true;
         break;
     case kIROp_MatrixType:
         // An `Unknown` layout needs the pass. So does `Unknown` passed as a generic argument,

@@ -8,9 +8,8 @@
 
 import slang.raytracing.portable;
 
-// This depth is defined by a separately serialized module. The assertion produced for the
-// symbolic AS type must survive linking, including when no TraceRay reads its depth.
-// Resolving to the native type's 0xFFFF marker must still reject this portable declaration.
+// The AS depth comes from a separately serialized module. Validate the resolved depth even
+// when this entry only stores the resource, including if it resolves to the native AS sentinel.
 extern static const int levelCount;
 rt::MultiLevelAccelerationStructure<levelCount> scene;
 RWStructuredBuffer<rt::MultiLevelAccelerationStructure<levelCount>> saved;
@@ -22,7 +21,7 @@ void main()
     saved[0] = scene;
 }
 
-// INVALID: error[E41400]
+// INVALID: error[E38096]
 // VALID: result code = 0
 // VALID: instanceContributionMetadata
 // VALID: kernel]] void main

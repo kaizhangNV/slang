@@ -13,11 +13,11 @@ void test(rt::AccelerationStructure portableScene, RaytracingAccelerationStructu
     usePortable(nativeScene);
 /*CHECK:
                 ^^^^^^^^^^^ type mismatch in expression
-                ^^^^^^^^^^^ expected an expression of type 'rt.AccelerationStructure', got 'RaytracingAccelerationStructure'
+                ^^^^^^^^^^^ expected an expression of type 'rt.AccelerationStructure<rt.NoMotion>', got 'RaytracingAccelerationStructure'
 */
     useNative(portableScene);
 /*CHECK:
               ^^^^^^^^^^^^^ type mismatch in expression
-              ^^^^^^^^^^^^^ expected an expression of type 'RaytracingAccelerationStructure', got 'rt.AccelerationStructure'
+              ^^^^^^^^^^^^^ expected an expression of type 'RaytracingAccelerationStructure', got 'rt.AccelerationStructure<rt.NoMotion>'
 */
 }

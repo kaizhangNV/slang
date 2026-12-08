@@ -17,12 +17,6 @@ struct OtherRecord
     float value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext
 {}
 
@@ -31,7 +25,7 @@ struct HitContext
 // conformances are declared directly on the context struct.
 extension HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = ::Record;
@@ -42,7 +36,7 @@ extension HitContext : rt::IHitContext
 // same checked route even though entry-point discovery starts with an `IHitContext` witness.
 extension HitContext : rt::IStageContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Record = ::OtherRecord;
 }
 

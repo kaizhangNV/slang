@@ -73,6 +73,7 @@ IRType* lowerAccelerationStructureType(
     IRBuilder* builder,
     Type* type,
     IRInst* levelCount,
+    IRType* motionType,
     DiagnosticSink* sink);
 
 /// Returns the stage named by the input struct's KnownBuiltin annotation, or Stage::Unknown.
@@ -95,7 +96,7 @@ ConcreteTypePack* getConcreteEntryTypes(Type* entryListType);
 
 /// Adds PortableRTStageInputDecoration to the IR struct type for a recognized stage input.
 /// Its operands are the stage kind, acceleration-structure type, payload type (callable data for
-/// CallableInput), record type, primitive type, attributes type, and motion type. Non-hit inputs
+/// CallableInput), record type, primitive type, and attributes type. Non-hit inputs
 /// use void for primitive and attributes. Other aggregate declarations are unchanged.
 /// The callback lowers checked semantic types synchronously in the caller's existing generic
 /// environment. The builder uses that environment's insertion location.
@@ -123,10 +124,10 @@ void addShaderListDecoration(
     IRType* (*lowerType)(Type*, void*),
     void* userData);
 
-/// Appends the descriptor schema's acceleration-structure, motion, and three list types to
+/// Appends the descriptor schema's acceleration-structure type and three list types to
 /// operands, which already contains the schema, count, layout, and conformance witness. The
 /// callback lowers each checked associated type in the descriptor's generic environment. Construct
-/// the IR descriptor after this call so its ordinary operands retain all nine values from the
+/// the IR descriptor after this call so its ordinary operands retain all eight values from the
 /// start.
 void appendTraceProgramDescriptorOperands(
     Linkage* linkage,

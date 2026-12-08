@@ -1,5 +1,5 @@
 //TEST:SIMPLE(filecheck=INVALID): -experimental-feature -entry main -target metal -profile metallib_2_4 -DTEST_DEPTH=-1
-//TEST:SIMPLE(filecheck=FIELD_INVALID): -experimental-feature -entry main -target metal -profile metallib_2_4 -DTEST_DEPTH=-1 -DFIELD=1
+//TEST:SIMPLE(filecheck=INVALID): -experimental-feature -entry main -target metal -profile metallib_2_4 -DTEST_DEPTH=-1 -DFIELD=1
 //TEST:SIMPLE(filecheck=VALID): -experimental-feature -entry main -target metal -profile metallib_2_4 -DTEST_DEPTH=2 -validate-ir
 //TEST:SIMPLE(filecheck=VALID): -experimental-feature -entry main -target metal -profile metallib_2_4 -DTEST_DEPTH=2 -DFIELD=1 -validate-ir
 
@@ -49,8 +49,7 @@ void main()
 #endif
 }
 
-// INVALID: error[E41400]
-// FIELD_INVALID: error[E38096]
+// INVALID: error[E38096]
 // VALID: result code = 0
 // VALID: instanceContributionMetadata
 // VALID: kernel]] void main

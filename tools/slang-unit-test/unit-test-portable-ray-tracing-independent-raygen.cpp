@@ -15,12 +15,6 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
     const char* source = R"(
         import slang.raytracing.portable;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
-
         struct Record
         {
             uint value;
@@ -28,7 +22,7 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
 
         struct MissContext : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = ::Record;
         }
@@ -57,7 +51,7 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
 
         struct HitContext : rt::IHitContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = void;
             typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
@@ -87,7 +81,7 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
 
         struct Schema : rt::ITraceProgramSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::HitGroupList<Group>;
             typealias MissShaders = rt::MissShaderList<Miss>;
             typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -132,13 +126,18 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
             targetDesc.format = target.target;
             targetDesc.profile = unitTestContext->slangGlobalSession->findProfile(target.profile);
 
-            slang::CompilerOptionEntry options[2] = {};
+            slang::CompilerOptionEntry options[3] = {};
             options[0].name = slang::CompilerOptionName::ExperimentalFeature;
             options[0].value.kind = slang::CompilerOptionValueKind::Int;
             options[0].value.intValue0 = 1;
-            options[1].name = slang::CompilerOptionName::EmitSpirvDirectly;
+            // A changed stage body can change which source line first references a shared type.
+            // Compare generated code and bindings without those source-map directives.
+            options[1].name = slang::CompilerOptionName::LineDirectiveMode;
             options[1].value.kind = slang::CompilerOptionValueKind::Int;
-            options[1].value.intValue0 = 1;
+            options[1].value.intValue0 = SLANG_LINE_DIRECTIVE_MODE_NONE;
+            options[2].name = slang::CompilerOptionName::EmitSpirvDirectly;
+            options[2].value.kind = slang::CompilerOptionValueKind::Int;
+            options[2].value.intValue0 = 1;
 
             slang::PreprocessorMacroDesc bodyVariant = {};
             bodyVariant.name = "BODY_VARIANT";
@@ -147,13 +146,13 @@ SLANG_UNIT_TEST(portableRayTracingIndependentRayGeneration)
             slang::SessionDesc sessionDesc = {};
             sessionDesc.targetCount = 1;
             sessionDesc.targets = &targetDesc;
-            sessionDesc.compilerOptionEntryCount = target.target == SLANG_SPIRV_ASM ? 2 : 1;
+            sessionDesc.compilerOptionEntryCount = target.target == SLANG_SPIRV_ASM ? 3 : 2;
             sessionDesc.compilerOptionEntries = options;
             sessionDesc.preprocessorMacroCount = 1;
             sessionDesc.preprocessorMacros = &bodyVariant;
 
             // Fresh sessions prevent a cached source module from hiding the body change. Keep
-            // the module name and path identical so emitted names and source locations match.
+            // the module name and path identical so both variants use the same emitted names.
             ComPtr<slang::ISession> session;
             SLANG_CHECK_ABORT(SLANG_SUCCEEDED(unitTestContext->slangGlobalSession->createSession(
                 sessionDesc,

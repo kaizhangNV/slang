@@ -9,15 +9,9 @@ struct TestPayload
     uint value;
 }
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<2>;
-    typealias Motion = rt::NoMotion;
-}
-
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<2>;
     typealias Payload = TestPayload;
     typealias Record = void;
 }
@@ -30,7 +24,7 @@ struct Miss : rt::IMissShader
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<2>;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;

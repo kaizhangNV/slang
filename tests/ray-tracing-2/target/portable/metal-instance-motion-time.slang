@@ -9,19 +9,15 @@ import slang.raytracing.portable;
 #define COMBINED_MOTION 0
 #endif
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
 #if COMBINED_MOTION
-    typealias Motion = rt::PrimitiveAndInstanceMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::PrimitiveAndInstanceMotion>;
 #else
-    typealias Motion = rt::InstanceMotion;
+typealias SceneAS = rt::AccelerationStructure<rt::InstanceMotion>;
 #endif
-}
 
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias Payload = float;
     typealias Record = void;
     typealias Primitive = rt::TrianglePrimitive;
@@ -66,7 +62,7 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::MissShaderList<Miss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -74,7 +70,7 @@ struct Schema : rt::ITraceProgramSchema
 
 struct Parameters
 {
-    rt::AccelerationStructure scene;
+    SceneAS scene;
     float time;
 }
 
@@ -85,7 +81,7 @@ RWStructuredBuffer<float> output;
 // The selected motion signature must reach the actual bound resource and this retained helper,
 // not just the final trace operand. Time is observed by candidate, hit, and miss dispatch.
 [noinline]
-rt::AccelerationStructure forwardScene(rt::AccelerationStructure scene)
+SceneAS forwardScene(SceneAS scene)
 {
     return scene;
 }

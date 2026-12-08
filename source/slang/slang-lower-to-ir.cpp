@@ -2923,7 +2923,7 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
         List<IRInst*> operands;
         // Fixed operands distinguish representations that share an opcode. For example,
         // core RaytracingAccelerationStructure declares 0xFFFF, while portable
-        // AccelerationStructure declares 2. MultiLevel<N> supplies its generic argument below.
+        // AccelerationStructure<M> declares 2. MultiLevel<N, M> supplies both arguments below.
         for (auto operand : intrinsicTypeModifier->irOperands)
             operands.add(getBuilder()->getIntValue(getBuilder()->getIntType(), operand));
         // If there are any substitutions attached to the declRef,
@@ -2938,11 +2938,14 @@ struct ValLoweringVisitor : ValVisitor<ValLoweringVisitor, LoweredValInfo, Lower
                 });
         if (PortableRT::isAccelerationStructureType(type))
         {
-            SLANG_RELEASE_ASSERT(operands.getCount() == 1);
+            // Both portable families carry a depth, a motion type, and its IRayMotion witness.
+            // The resource type only needs the depth and motion type.
+            SLANG_RELEASE_ASSERT(operands.getCount() == 3);
             return PortableRT::lowerAccelerationStructureType(
                 getBuilder(),
                 type,
                 operands[0],
+                cast<IRType>(operands[1]),
                 context->getSink());
         }
         if (auto descriptorType = as<TraceProgramDescriptorType>(type))

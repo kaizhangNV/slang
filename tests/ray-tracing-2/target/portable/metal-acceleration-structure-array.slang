@@ -2,15 +2,9 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::PrimitiveMotion;
-}
-
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure<rt::PrimitiveMotion>;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -18,7 +12,7 @@ struct Schema : rt::ITraceProgramSchema
 
 struct Parameters
 {
-    rt::AccelerationStructure scenes[2];
+    Schema.AS scenes[2];
     uint sceneIndex;
 }
 
@@ -30,7 +24,7 @@ RWStructuredBuffer<uint> output;
 // contribution metadata. Array indexing, the local copy, and the helper return must keep that
 // pair together, including the native structure's primitive_motion requirement.
 [noinline]
-rt::AccelerationStructure selectScene(rt::AccelerationStructure scenes[2], uint index)
+Schema.AS selectScene(Schema.AS scenes[2], uint index)
 {
     return scenes[index];
 }
@@ -38,7 +32,7 @@ rt::AccelerationStructure selectScene(rt::AccelerationStructure scenes[2], uint 
 [shader("raygeneration")]
 void RayGeneration()
 {
-    rt::AccelerationStructure localScenes[2] = {
+    Schema.AS localScenes[2] = {
         parameters.scenes[0],
         parameters.scenes[1],
     };

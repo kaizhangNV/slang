@@ -5,15 +5,9 @@ import slang.raytracing.portable;
 struct UIntAttributes { uint bits; }
 struct BoolAttributes { bool flag; }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext<A> : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = void;
     typealias Primitive = rt::BoundingBoxPrimitive<A>;

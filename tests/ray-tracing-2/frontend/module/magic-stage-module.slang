@@ -23,15 +23,9 @@ struct Payload
     uint value;
 }
 
-struct Traversal : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct FirstContext<P> : rt::IPayloadContext
 {
-    typealias TraceContext = Traversal;
+    typealias AS = rt::AccelerationStructure;
     typealias Record = void;
     typealias Payload = P;
 }
@@ -46,7 +40,7 @@ struct FirstMiss<P> : first::IBackgroundStage
 
 struct SecondContext : rt::IPayloadContext
 {
-    typealias TraceContext = Traversal;
+    typealias AS = rt::AccelerationStructure;
     typealias Record = uint;
     typealias Payload = uint2;
 }

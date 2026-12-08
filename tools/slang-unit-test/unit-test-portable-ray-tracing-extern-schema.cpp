@@ -16,7 +16,7 @@ SLANG_UNIT_TEST(portableRayTracingExternSchemaProjections)
         extern struct ExternalSchema : rt::ITraceProgramSchema;
         struct DispatchContext : rt::ICallableContext
         {
-            typealias TraceContext = ExternalSchema.TraceContext;
+            typealias AS = ExternalSchema.AS;
             typealias CallableData = uint;
             typealias Record = void;
         }
@@ -37,15 +37,10 @@ SLANG_UNIT_TEST(portableRayTracingExternSchemaProjections)
         import portableExternalSchemaConsumer;
         import slang.raytracing.portable;
 
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct Record { uint4 values[RECORD_VECTOR_COUNT]; }
         struct CallableContext<R> : rt::ICallableContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias CallableData = uint;
             typealias Record = R;
         }
@@ -63,7 +58,7 @@ SLANG_UNIT_TEST(portableRayTracingExternSchemaProjections)
         }
         struct ProviderSchema<S : rt::ICallableShader> : rt::ITraceProgramSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::HitGroupList<>;
             typealias MissShaders = rt::MissShaderList<>;
             typealias CallableShaders =

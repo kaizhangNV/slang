@@ -11,11 +11,6 @@ SLANG_UNIT_TEST(metalPortableRayTracingRecordLayoutAndNestedDescriptors)
 {
     const char* source = R"(
         import slang.raytracing.portable;
-        struct TraceContext : rt::ITraceContext
-        {
-            typealias AccelerationStructure = rt::AccelerationStructure;
-            typealias Motion = rt::NoMotion;
-        }
         struct InnerRecord { uint64_t wide; uint scalar; }
         struct MaterialRecord
         {
@@ -29,7 +24,7 @@ SLANG_UNIT_TEST(metalPortableRayTracingRecordLayoutAndNestedDescriptors)
         }
         struct MissContext : rt::IPayloadContext
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias Payload = uint;
             typealias Record = MaterialRecord;
         }
@@ -57,7 +52,7 @@ SLANG_UNIT_TEST(metalPortableRayTracingRecordLayoutAndNestedDescriptors)
         }
         struct Schema<let N : int> : rt::ITraceProgramSchema
         {
-            typealias TraceContext = ::TraceContext;
+            typealias AS = rt::AccelerationStructure;
             typealias HitGroups = rt::EmptyHitGroupList;
             typealias MissShaders = rt::MissShaderList<Miss<N>, BufferOnlyMiss>;
             typealias CallableShaders = rt::EmptyCallableShaderList;

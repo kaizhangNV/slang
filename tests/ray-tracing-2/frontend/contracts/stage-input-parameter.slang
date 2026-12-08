@@ -5,15 +5,9 @@ import slang.raytracing.portable;
 struct TestPayload { uint value; }
 struct TestRecord { uint value; }
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct TestHitContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = TestRecord;
@@ -48,7 +42,7 @@ void anyHitHelper(in rt::AnyHitInput<TestHitContext> input)
 
 struct TestProceduralContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = TestRecord;
@@ -64,7 +58,7 @@ void intersectionHelper(in rt::IntersectionInput<TestProceduralContext> input)
 
 struct TestCallableContext : rt::ICallableContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = TestPayload;
     typealias Record = TestRecord;
 }
