@@ -31,32 +31,25 @@ struct BoolIntersection : rt::IIntersectionShader
     }
 }
 
-// Both callbacks use the same slot. If UIntIntersection commits 0x12345678 and a later
-// BoolIntersection candidate is rejected, the bool callback must leave those uint bytes intact.
-// ReportHit initializes the local on acceptance, so neither callback needs to zero it first.
+// If UIntIntersection commits 0x12345678 and AnyHit ignores a later BoolIntersection hit,
+// ClosestHit must still see 0x12345678. AnyHit borrows the reported attributes for its call.
+// Only an accepted report writes the attribute bytes into the shared ray slot.
+// METAL: __builtin_memcpy(destination, attributes, sizeof(Attributes));
+// METAL: inline uint _slang_metalReportHit(
+// METAL: if (anyHitIndex != 0xffffffffu && !state->opaque)
+// METAL: state->candidateAttributes = attributes;
+// METAL: decision = anyHitFunctions[anyHitIndex](
+// METAL-NOT: _slang_commitHitAttributes(
+// METAL: if (decision == ignore)
+// METAL-NEXT: return ignore;
+// METAL: _slang_commitHitAttributes(state->committedAttributes, attributes);
+
+// Each callback gives ReportHit the slot address. ReportHit completes the write itself.
 // METAL: intersection(bounding_box,{{.*}} UIntIntersection_intersection(
-// METAL: uchar ray_data* [[UINT_ADDRESS:_S[0-9]+]] = {{.*}}->committedAttributesOffset_{{[0-9]+}};
-// METAL-NOT: ->bits_{{[0-9]+}} =
-// METAL: ->committedAttributes = (void thread*)((ulong)(&[[UINT_LOCAL:_S[0-9]+]]));
-// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
-// METAL: *&rayData_{{[0-9]+}} =
-// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
-// METAL: if(({{.*}})->accepted)
-// METAL-NEXT: {
-// METAL: __builtin_memcpy([[UINT_ADDRESS]], &[[UINT_LOCAL]], sizeof(UIntAttributes_{{[0-9]+}}));
-// METAL: }
-// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
+// METAL: ->committedAttributes = (uchar ray_data*){{.*}}(&rayData_{{[0-9]+}}){{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL-NOT: __builtin_memcpy
 // METAL: return
 // METAL: intersection(bounding_box,{{.*}} BoolIntersection_intersection(
-// METAL: uchar ray_data* [[BOOL_ADDRESS:_S[0-9]+]] = {{.*}}->committedAttributesOffset_{{[0-9]+}};
-// METAL-NOT: ->flag_{{[0-9]+}} =
-// METAL: ->committedAttributes = (void thread*)((ulong)(&[[BOOL_LOCAL:_S[0-9]+]]));
-// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
-// METAL: *&rayData_{{[0-9]+}} =
-// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
-// METAL: if(({{.*}})->accepted)
-// METAL-NEXT: {
-// METAL: __builtin_memcpy([[BOOL_ADDRESS]], &[[BOOL_LOCAL]], sizeof(BoolAttributes_{{[0-9]+}}));
-// METAL: }
-// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
+// METAL: ->committedAttributes = (uchar ray_data*){{.*}}(&rayData_{{[0-9]+}}){{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL-NOT: __builtin_memcpy
 // METAL: return

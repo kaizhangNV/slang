@@ -28,15 +28,15 @@ struct alignas(Attributes...) _SlangMetalHitAttributeStorage
 // field names so the prelude can use the generated layout without defining a second copy of it.
 const char* MetalSourceEmitter::kMetalBuiltinPreludeReportHit = R"(
 template<typename Attributes>
-inline void _slang_storeHitAttributes(
-    thread void* destination,
+inline void _slang_commitHitAttributes(
+    ray_data uchar* destination,
     const thread Attributes* attributes)
 {
-    *static_cast<thread Attributes*>(destination) = *attributes;
+    __builtin_memcpy(destination, attributes, sizeof(Attributes));
 }
 
 // Empty source attributes have no storage. Their address is a null void pointer.
-inline void _slang_storeHitAttributes(thread void*, const thread void*)
+inline void _slang_commitHitAttributes(ray_data uchar*, const thread void*)
 {
 }
 
@@ -59,14 +59,16 @@ inline uint _slang_metalReportHit(
     if (!(distance >= state->minDistance && distance <= state->currentMax))
         return ignore;
 
-    // AnyHit reads the proposed hit through the same state pointer as Intersection.
     state->candidateDistance = distance;
     state->candidateHitKind = hitKind;
-    _slang_storeHitAttributes(state->candidateAttributes, attributes);
 
     uint decision = accept;
     if (anyHitIndex != 0xffffffffu && !state->opaque)
+    {
+        // AnyHit reads this report's attributes during the call. The caller owns their storage.
+        state->candidateAttributes = attributes;
         decision = anyHitFunctions[anyHitIndex](static_cast<thread void*>(state), globals);
+    }
 
     // Keep AnyHit's payload writes, but leave the previously accepted hit unchanged.
     if (decision == ignore)
@@ -75,7 +77,7 @@ inline uint _slang_metalReportHit(
     // Commit before returning EndSearch so the native callback returns this accepted hit.
     state->accepted = true;
     state->currentMax = distance;
-    _slang_storeHitAttributes(state->committedAttributes, attributes);
+    _slang_commitHitAttributes(state->committedAttributes, attributes);
     *state->committedHitKind = hitKind;
 
     constexpr uint acceptFirstHitFlag = 0x4u;

@@ -278,8 +278,20 @@ CandidateStateLayout createCandidateStateLayout(IRModule* module)
     state.currentMax = addField(builder, state.type, floatType, "currentMax");
     state.distance = addField(builder, state.type, floatType, "candidateDistance");
     state.hitKind = addField(builder, state.type, uintType, "candidateHitKind");
-    state.attributes = addField(builder, state.type, pointer, "candidateAttributes");
-    state.committedAttributes = addField(builder, state.type, pointer, "committedAttributes");
+    state.attributes = addField(
+        builder,
+        state.type,
+        builder.getPtrType(
+            builder.getVoidType(),
+            AccessQualifier::Read,
+            AddressSpace::ThreadLocal,
+            builder.getDefaultBufferLayoutType()),
+        "candidateAttributes");
+    state.committedAttributes = addField(
+        builder,
+        state.type,
+        builder.getPtrType(builder.getUInt8Type(), AddressSpace::MetalRayData),
+        "committedAttributes");
     state.committedHitKind = addField(builder, state.type, uintPointer, "committedHitKind");
     state.minDistance = addField(builder, state.type, floatType, "minDistance");
     state.origin = addField(builder, state.type, float3, "objectOrigin");
@@ -471,9 +483,13 @@ void lowerMutableInputs(
             if (isEmptyType(operation->getDataType()))
                 value = builder.emitDefaultConstruct(operation->getDataType());
             else
-                value = builder.emitLoad(builder.emitBitCast(
-                    builder.getPtrType(operation->getDataType(), AddressSpace::ThreadLocal),
-                    loadField(builder, context, state.attributes)));
+            {
+                auto address = loadField(builder, context, state.attributes);
+                auto typedPointer = builder.getPtrType(
+                    operation->getDataType(),
+                    cast<IRPtrType>(address->getDataType()));
+                value = builder.emitLoad(builder.emitBitCast(typedPointer, address));
+            }
             break;
         case kIROp_MetalRTGetInstanceIndex:
         case kIROp_MetalRTGetInstanceID:
@@ -1214,31 +1230,18 @@ static void createNativeCandidateCallback(
             record,
             builder.getIntValue(builder.getUIntType(), kMetalRTRecordHeaderSize)));
 
-    IRInst* committedAttributes = nullptr;
-    IRInst* committedRayAttributes = nullptr;
     if (procedural)
     {
-        auto attributesType = stage.input->getAttributesType();
-        if (!isEmptyType(attributesType))
+        if (!isEmptyType(stage.input->getAttributesType()))
         {
-            auto candidateAttributes = builder.emitVar(attributesType);
-            committedAttributes = builder.emitVar(attributesType);
+            // ReportHit writes accepted attributes directly into this trace's per-ray slot.
             auto bytes = builder.emitBitCast(
                 builder.getPtrType(builder.getUInt8Type(), AddressSpace::MetalRayData),
                 rayData);
-            committedRayAttributes = builder.emitGetOffsetPtr(
+            auto slot = builder.emitGetOffsetPtr(
                 bytes,
                 loadField(builder, localHeader, header.committedAttributesOffsetKey));
-            storeField(
-                builder,
-                context,
-                state.attributes,
-                builder.emitBitCast(erasedPointer, candidateAttributes));
-            storeField(
-                builder,
-                context,
-                state.committedAttributes,
-                builder.emitBitCast(erasedPointer, committedAttributes));
+            storeField(builder, context, state.committedAttributes, slot);
         }
         storeField(
             builder,
@@ -1340,25 +1343,8 @@ static void createNativeCandidateCallback(
             builder.emitGetOffsetPtr(recordWords, builder.getIntValue(builder.getUIntType(), 1))));
     }
     auto decision = builder.emitCallInst(builder.getUIntType(), implementation, arguments);
-    // AnyHit can modify the payload even when it rejects this candidate. Only an accepted
-    // report replaces the prior hit's attributes, which may have a different type.
+    // The prefix includes AnyHit's payload writes even when it ignores this candidate.
     builder.emitStore(rayData, builder.emitLoad(local));
-    if (committedAttributes)
-    {
-        auto commit = builder.createBlock();
-        auto after = builder.createBlock();
-        function->addBlock(commit);
-        function->addBlock(after);
-        builder.emitIfElse(loadField(builder, context, state.accepted), commit, after, after);
-        builder.setInsertInto(commit);
-        emitCopyHitAttributes(
-            builder,
-            committedRayAttributes,
-            committedAttributes,
-            stage.input->getAttributesType());
-        builder.emitBranch(after);
-        builder.setInsertInto(after);
-    }
     auto continueSearch = builder.emitNeq(
         decision,
         builder.getIntValue(builder.getUIntType(), UInt(CandidateExit::EndSearch)));
