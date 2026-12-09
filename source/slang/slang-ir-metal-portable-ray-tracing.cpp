@@ -97,10 +97,11 @@ struct TraceProgramDescriptor : RefObject
     // With ordinary instancing, if metadata[3] is 5, a hit on instance 3 adds 5 to the index.
     IRFunc* instanceContributionLookupFunc = nullptr;
 
-    // IR type of the instance index path through the BVH. In a two-level BVH, a TLAS instance
-    // points directly to a BLAS, so one uint identifies the instance. For deeper BVHs, which
-    // this API supports only on Metal, the path is a metal::array_ref<uint> with one index per
-    // instance level. For example, [3, 7] identifies child instance 7 under instance 3.
+    // The type used to represent the instance path in the BVH. In a normal two-level BVH,
+    // the ray goes through one instance in the TLAS to reach a BLAS, so a single uint holds
+    // the instance index. In a BVH with more than two levels (currently supported only on
+    // Metal in this API), the ray can go through several instances. We use an array to hold
+    // their indices in order, from the outermost instance to the innermost.
     IRType* instancePathType = nullptr;
 
     // Whether any hit group has an any-hit or intersection shader. For example, a triangle
