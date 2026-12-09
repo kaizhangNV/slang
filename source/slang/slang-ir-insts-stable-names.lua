@@ -944,4 +944,6 @@ return {
 	["castToNativeAccelerationStructure"] = 983,
 	["Type.FlexibleTraceProgramDescriptor"] = 984,
 	["metalRTProcessReportedHit"] = 986,
+	["Type.MetalHitAttributeStorageType"] = 987,
+	["metalRTCopyHitAttributes"] = 988,
 }

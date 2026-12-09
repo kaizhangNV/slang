@@ -126,6 +126,13 @@ local insts = {
 					hoistable = true,
 				},
 			},
+			{
+				-- Native Metal storage shared by procedural hit groups with different attribute types.
+				MetalHitAttributeStorageType = {
+					operands = { { "attributeTypes", "IRType", variadic = true } },
+					hoistable = true,
+				},
+			},
 			{ Conjunction = { struct_name = "ConjunctionType", hoistable = true } },
 			{
 				Attributed = {
@@ -1821,6 +1828,12 @@ local insts = {
 	},
 	-- Retained for reading older lowered modules. New ReportHit bodies use the prelude below.
 	{ metalRTCandidateDispatch = { min_operands = 4 } },
+	{
+		metalRTCopyHitAttributes = {
+			-- Copy sizeof(attributeType) bytes between a native value and the ray's byte slot.
+			operands = { { "dst" }, { "src" }, { "attributeType", "IRType" } },
+		},
+	},
 	{
 		metalRTProcessReportedHit = {
 			-- Processes a reported hit: validate distance, run AnyHit, and commit accepted values.

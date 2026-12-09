@@ -1,6 +1,5 @@
 #include "slang-ir-metal-portable-ray-tracing-candidates.h"
 
-#include "slang-ir-any-value-marshalling.h"
 #include "slang-ir-clone.h"
 #include "slang-ir-lower-error-handling.h"
 #include "slang-ir-metal-portable-ray-tracing-acceleration.h"
@@ -1134,7 +1133,6 @@ static VisibleAdapter createCandidateImplementation(
 /// a byte offset because this shader does not know the caller's complete schema.
 static void createNativeCandidateCallback(
     IRModule* module,
-    TargetRequest* target,
     const SchemaStage& stage,
     IRFunc* implementation,
     const RayDataHeader& header,
@@ -1218,7 +1216,6 @@ static void createNativeCandidateCallback(
 
     IRInst* committedAttributes = nullptr;
     IRInst* committedRayAttributes = nullptr;
-    IRAnyValueType* packedAttributesType = nullptr;
     if (procedural)
     {
         auto attributesType = stage.input->getAttributesType();
@@ -1229,18 +1226,9 @@ static void createNativeCandidateCallback(
             auto bytes = builder.emitBitCast(
                 builder.getPtrType(builder.getUInt8Type(), AddressSpace::MetalRayData),
                 rayData);
-            auto address = builder.emitGetOffsetPtr(
+            committedRayAttributes = builder.emitGetOffsetPtr(
                 bytes,
                 loadField(builder, localHeader, header.committedAttributesOffsetKey));
-            auto packedSize = getAnyValueSize(attributesType, target);
-            SLANG_RELEASE_ASSERT(packedSize > 0);
-            packedAttributesType = builder.getAnyValueType(packedSize);
-            committedRayAttributes = builder.emitBitCast(
-                builder.getPtrType(packedAttributesType, AddressSpace::MetalRayData),
-                address);
-            // ReportHit fills this value before marking the candidate accepted. The previous
-            // hit may have a different attribute type, so its packed bytes must remain untouched.
-            builder.emitStore(committedAttributes, builder.emitDefaultConstruct(attributesType));
             storeField(
                 builder,
                 context,
@@ -1352,8 +1340,8 @@ static void createNativeCandidateCallback(
             builder.emitGetOffsetPtr(recordWords, builder.getIntValue(builder.getUIntType(), 1))));
     }
     auto decision = builder.emitCallInst(builder.getUIntType(), implementation, arguments);
-    // Even rejected candidates retain payload writes. Commit attribute bytes only after a
-    // successful report: the previous hit's attributes may have a different type and packing.
+    // AnyHit can modify the payload even when it rejects this candidate. Only an accepted
+    // report replaces the prior hit's attributes, which may have a different type.
     builder.emitStore(rayData, builder.emitLoad(local));
     if (committedAttributes)
     {
@@ -1363,9 +1351,11 @@ static void createNativeCandidateCallback(
         function->addBlock(after);
         builder.emitIfElse(loadField(builder, context, state.accepted), commit, after, after);
         builder.setInsertInto(commit);
-        builder.emitStore(
+        emitCopyHitAttributes(
+            builder,
             committedRayAttributes,
-            builder.emitPackAnyValue(packedAttributesType, builder.emitLoad(committedAttributes)));
+            committedAttributes,
+            stage.input->getAttributesType());
         builder.emitBranch(after);
         builder.setInsertInto(after);
     }
@@ -1493,7 +1483,6 @@ VisibleAdapter createSelectedCandidateAdapter(
         sink);
     createNativeCandidateCallback(
         module,
-        target,
         stage,
         result.function,
         header,

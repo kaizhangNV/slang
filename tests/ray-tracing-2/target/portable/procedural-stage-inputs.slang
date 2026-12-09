@@ -93,8 +93,7 @@ struct ProceduralIntersection : rt::IIntersectionShader
 // METALCH: uint rt_ClosestHitInput_instanceID_get_{{[0-9]+}}(uint thread* [[INSTANCE_PATH:invocationValue_[0-9]+]])
 // METALCH: return *([[INSTANCE_PATH]] + 0U);
 // METALCH: visible]] void ProceduralClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
-// METALCH: AnyValue8 [[PACKED:_S[0-9]+]] = *(AnyValue8 thread*)((ulong)([[CONTEXT]]->attributes_{{[0-9]+}}));
-// METALCH: Attributes_{{[0-9]+}} {{_S[0-9]+}} = unpackAnyValue8_{{[0-9]+}}(&[[PACKED]]);
+// METALCH: __builtin_memcpy(&{{_S[0-9]+}}, [[CONTEXT]]->attributes_{{[0-9]+}}, sizeof(Attributes_{{[0-9]+}}));
 // METALCH: ProceduralClosestHit_invoke_{{[0-9]+}}({{.*}}, [[CONTEXT]]->primitiveIndex_{{[0-9]+}}, [[CONTEXT]]->instanceIDs_{{[0-9]+}});
 // Any-hit reads custom attributes from the candidate and reports IgnoreHit via its result.
 // METALAH: rt_AnyHitInput_ignoreHit_

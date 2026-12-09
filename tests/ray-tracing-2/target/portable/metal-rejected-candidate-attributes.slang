@@ -31,28 +31,32 @@ struct BoolIntersection : rt::IIntersectionShader
     }
 }
 
-// These providers may appear in the same traversal. If the uint hit is accepted and the bool
-// candidate is rejected by AnyHit, the uint bytes must remain 0x12345678. Unpacking the old bytes
-// as bool and repacking them would change them to 1, even though no new hit was committed.
+// Both callbacks use the same slot. If UIntIntersection commits 0x12345678 and a later
+// BoolIntersection candidate is rejected, the bool callback must leave those uint bytes intact.
+// ReportHit initializes the local on acceptance, so neither callback needs to zero it first.
 // METAL: intersection(bounding_box,{{.*}} UIntIntersection_intersection(
-// METAL-NOT: unpackAnyValue
-// METAL: AnyValue4 ray_data* [[UINT_ADDRESS:_S[0-9]+]] =
-// METAL-NOT: unpackAnyValue
+// METAL: uchar ray_data* [[UINT_ADDRESS:_S[0-9]+]] = {{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL-NOT: ->bits_{{[0-9]+}} =
+// METAL: ->committedAttributes = (void thread*)((ulong)(&[[UINT_LOCAL:_S[0-9]+]]));
+// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
 // METAL: *&rayData_{{[0-9]+}} =
+// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
 // METAL: if(({{.*}})->accepted)
 // METAL-NEXT: {
-// METAL: AnyValue4 [[UINT_PACKED:_S[0-9]+]] = packAnyValue4_{{[0-9]+}}(
-// METAL: *[[UINT_ADDRESS]] = [[UINT_PACKED]];
+// METAL: __builtin_memcpy([[UINT_ADDRESS]], &[[UINT_LOCAL]], sizeof(UIntAttributes_{{[0-9]+}}));
 // METAL: }
+// METAL-NOT: __builtin_memcpy([[UINT_ADDRESS]]
 // METAL: return
 // METAL: intersection(bounding_box,{{.*}} BoolIntersection_intersection(
-// METAL-NOT: unpackAnyValue
-// METAL: AnyValue4 ray_data* [[BOOL_ADDRESS:_S[0-9]+]] =
-// METAL-NOT: unpackAnyValue
+// METAL: uchar ray_data* [[BOOL_ADDRESS:_S[0-9]+]] = {{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL-NOT: ->flag_{{[0-9]+}} =
+// METAL: ->committedAttributes = (void thread*)((ulong)(&[[BOOL_LOCAL:_S[0-9]+]]));
+// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
 // METAL: *&rayData_{{[0-9]+}} =
+// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
 // METAL: if(({{.*}})->accepted)
 // METAL-NEXT: {
-// METAL: AnyValue4 [[BOOL_PACKED:_S[0-9]+]] = packAnyValue4_{{[0-9]+}}(
-// METAL: *[[BOOL_ADDRESS]] = [[BOOL_PACKED]];
+// METAL: __builtin_memcpy([[BOOL_ADDRESS]], &[[BOOL_LOCAL]], sizeof(BoolAttributes_{{[0-9]+}}));
 // METAL: }
+// METAL-NOT: __builtin_memcpy([[BOOL_ADDRESS]]
 // METAL: return

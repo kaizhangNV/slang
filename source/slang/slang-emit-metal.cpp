@@ -959,6 +959,17 @@ void MetalSourceEmitter::emitMetalRTTraceDispatch(IRMetalRTTraceDispatch* trace)
 
 bool MetalSourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
 {
+    if (auto copy = as<IRMetalRTCopyHitAttributes>(inst))
+    {
+        m_writer->emit("__builtin_memcpy(");
+        emitOperand(copy->getDst(), getInfo(EmitOp::General));
+        m_writer->emit(", ");
+        emitOperand(copy->getSrc(), getInfo(EmitOp::General));
+        m_writer->emit(", sizeof(");
+        emitType(copy->getAttributeType());
+        m_writer->emit("));\n");
+        return true;
+    }
     if (auto call = as<IRMetalRTCallDispatch>(inst))
     {
         emitMetalRTCallDispatch(call);
@@ -2014,6 +2025,17 @@ void MetalSourceEmitter::emitSimpleTypeImpl(IRType* type)
                 getIntVal(vecType->getElementCount()));
             return;
         }
+    case kIROp_MetalHitAttributeStorageType:
+        ensurePrelude(kMetalBuiltinPreludeHitAttributeStorage);
+        m_writer->emit("_SlangMetalHitAttributeStorage<");
+        for (UInt i = 0; i < type->getOperandCount(); ++i)
+        {
+            if (i)
+                m_writer->emit(", ");
+            emitType(cast<IRType>(type->getOperand(i)));
+        }
+        m_writer->emit(">");
+        return;
     case kIROp_MetalPackedVectorType:
         {
             auto packedVecType = (IRMetalPackedVectorType*)type;

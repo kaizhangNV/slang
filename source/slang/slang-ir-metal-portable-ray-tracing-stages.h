@@ -7,7 +7,6 @@ namespace Slang
 {
 class DiagnosticSink;
 class TargetProgram;
-class TargetRequest;
 struct MetalRTCandidateResources;
 
 namespace PortableRT
@@ -97,6 +96,10 @@ IRInst* getRayPayloadReference(
 /// an empty struct gets a typed local that later empty-type legalization removes.
 IRInst* recoverStageDataPointer(IRBuilder& builder, IRInst* untypedDataPointer, IRType* dataType);
 
+/// Copies an attribute value's native Metal bytes into or out of the shared hit slot. Different
+/// hit groups may use the same slot for different types, such as float3 and an array of uints.
+void emitCopyHitAttributes(IRBuilder& builder, IRInst* dst, IRInst* src, IRType* attributeType);
+
 /// Records which wrapper value supplies an input-read instruction with a given opcode and type.
 /// For example, {MetalRTGetCurrentDistance, float, distanceValue} tells lowerVisibleStageInputs
 /// to pass the loaded distance field through source helpers and replace their matching
@@ -139,7 +142,6 @@ bool isBuiltinHitAttributeView(IRInst* operation);
 /// callers.
 VisibleAdapter createVisibleAdapter(
     IRModule* module,
-    TargetRequest* target,
     const SchemaStage& stage,
     IRStructType* contextType,
     UnownedStringSlice symbolName);

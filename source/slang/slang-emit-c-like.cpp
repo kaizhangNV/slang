@@ -3410,6 +3410,7 @@ void CLikeSourceEmitter::_emitInst(IRInst* inst)
     case kIROp_MetalCastToDepthTexture:
     case kIROp_MetalRTTraceDispatch:
     case kIROp_MetalRTCallDispatch:
+    case kIROp_MetalRTCopyHitAttributes:
     case kIROp_SetOptiXPayloadRegister:
     case kIROp_CoopMatMulAdd:
     case kIROp_CoopVecMatMulAdd:

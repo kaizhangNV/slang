@@ -1,6 +1,5 @@
 #include "slang-ir-metal-portable-ray-tracing.h"
 
-#include "slang-ir-any-value-marshalling.h"
 #include "slang-ir-layout.h"
 #include "slang-ir-metal-portable-ray-tracing-acceleration.h"
 #include "slang-ir-metal-portable-ray-tracing-candidates.h"
@@ -20,10 +19,8 @@ namespace
 using namespace PortableRT;
 using namespace PortableRT::Metal;
 
-/// Stores one trace allocation. Native callbacks know only the header/payload prefix; the
-/// committed-attribute offset points into the extra storage sized for this schema's payload.
-/// Attributes use the existing AnyValue representation, so differently sized procedural types
-/// share one uint-aligned region without depending on native MSL struct packing.
+/// Native callbacks know the header/payload prefix. The offset in the header locates the slot
+/// shared by procedural hit attributes, whose native types can differ between hit groups.
 struct RayDataAllocation
 {
     RayData prefix;
@@ -77,10 +74,6 @@ struct TraceProgramDescriptor : RefObject
     // using ColorPayload reuse one ray-data struct type. Each allocates its own instance.
     Dictionary<IRType*, RayDataAllocation> carriers;
 
-    // The compilation target used to size procedural hit attributes when building a carrier.
-    // For example, a bounding-box group reporting a float2 needs eight bytes for those attributes.
-    TargetRequest* target = nullptr;
-
     // Byte step between hit records, large enough for the largest hit entry including its header
     // and padding. With a 48-byte step, hit index 2 starts 96 bytes from the hit-section base.
     IRIntegerValue hitStride = kMetalRTRecordHeaderSize;
@@ -123,8 +116,8 @@ IRStructKey* addField(IRBuilder& builder, IRStructType* type, IRType* fieldType,
     return key;
 }
 
-/// Allocates the common prefix and enough packed storage for every procedural attribute type
-/// compatible with this payload. The maximum is independent of host-selected VFT slot numbers.
+/// Adds one native attribute slot after the ray-data prefix. Its size and alignment must fit
+/// every procedural hit group that a trace with this payload can select.
 RayDataAllocation& getCarrier(
     IRModule* module,
     TraceProgramDescriptor& programDescriptor,
@@ -140,23 +133,28 @@ RayDataAllocation& getCarrier(
     result.type = builder.createStructType();
     builder.addNameHintDecoration(result.type, toSlice("PortableRTRayDataAllocation"));
     result.prefixKey = addField(builder, result.type, result.prefix.type, "prefix");
-    SlangInt attributeSize = 0;
+    List<IRInst*> attributeTypes;
     for (const auto& group : programDescriptor.schema.hitGroups)
     {
         if (getRayPayloadStorageType(builder, group.payloadType) != payloadType ||
             getBuiltinRole(group.primitiveType) !=
-                KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive)
+                KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive ||
+            isEmptyType(group.attributesType))
             continue;
-        auto size = getAnyValueSize(group.attributesType, programDescriptor.target);
-        SLANG_RELEASE_ASSERT(size >= 0);
-        attributeSize = Math::Max(attributeSize, size);
+        if (!attributeTypes.contains(group.attributesType))
+            attributeTypes.add(group.attributesType);
     }
-    if (attributeSize)
-        result.attributesKey = addField(
-            builder,
-            result.type,
-            builder.getAnyValueType(attributeSize),
-            "committedAttributes");
+    const auto typeCount = UInt(attributeTypes.getCount());
+    if (typeCount)
+    {
+        auto slotType = cast<IRType>(attributeTypes[0]);
+        if (typeCount > 1)
+            slotType = builder.getType(
+                kIROp_MetalHitAttributeStorageType,
+                typeCount,
+                attributeTypes.getBuffer());
+        result.attributesKey = addField(builder, result.type, slotType, "committedAttributes");
+    }
     programDescriptor.carriers.add(payloadType, result);
     return *programDescriptor.carriers.tryGetValue(payloadType);
 }
@@ -242,7 +240,6 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     auto& programDescriptor = *result;
     programDescriptor.sourceType = type;
     programDescriptor.header = &header;
-    programDescriptor.target = target;
     // Read the declared acceleration-structure type, each hit group's Payload,
     // Record, Primitive and Attributes, and the ordered miss/callable Record lists. The hit
     // groups also say whether closest-hit, any-hit and intersection shaders are present.
@@ -395,8 +392,9 @@ void lowerTrace(
         accelerationStructureResources.metadataField);
     auto rayData = builder.emitVar(carrier.type);
     builder.addNameHintDecoration(rayData, toSlice("rayData"));
-    builder.emitStore(rayData, builder.emitDefaultConstruct(carrier.type));
     auto prefix = builder.emitFieldAddress(rayData, carrier.prefixKey);
+    // An accepted procedural hit initializes its attribute slot before ClosestHit can read it.
+    builder.emitStore(prefix, builder.emitDefaultConstruct(carrier.prefix.type));
     IRInst* payload = nullptr;
     if (carrier.prefix.payloadKey)
     {

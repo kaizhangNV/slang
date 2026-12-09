@@ -98,10 +98,10 @@ void RayGeneration()
     tracer.trace(ray, scene, program, payloadB);
 }
 
-// All empty payload types share one prefix and one allocation with packed committed attributes.
+// All empty payload types share one prefix and one allocation with native committed attributes.
 // METAL: struct PortableRTRayData_{{[0-9]+}}
 // METAL: struct PortableRTRayDataAllocation_{{[0-9]+}}
-// METAL: AnyValue4 committedAttributes
+// METAL: Attributes_{{[0-9]+}} committedAttributes
 // METAL-NOT: struct PortableRTRayData_
 
 // ANYHIT: visible]]

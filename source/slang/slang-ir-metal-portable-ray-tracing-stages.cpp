@@ -1,6 +1,5 @@
 #include "slang-ir-metal-portable-ray-tracing-stages.h"
 
-#include "slang-ir-any-value-marshalling.h"
 #include "slang-ir-metal-portable-ray-tracing-candidates.h"
 #include "slang-ir-portable-ray-tracing-util.h"
 #include "slang-ir-util.h"
@@ -129,6 +128,16 @@ IRInst* recoverStageDataPointer(IRBuilder& builder, IRInst* untypedDataPointer, 
     return builder.emitBitCast(
         builder.getPtrType(dataType, AddressSpace::ThreadLocal),
         untypedDataPointer);
+}
+
+void emitCopyHitAttributes(IRBuilder& builder, IRInst* dst, IRInst* src, IRType* attributeType)
+{
+    IRInst* operands[] = {dst, src, attributeType};
+    builder.emitIntrinsicInst(
+        builder.getVoidType(),
+        kIROp_MetalRTCopyHitAttributes,
+        SLANG_COUNT_OF(operands),
+        operands);
 }
 
 IRInst* getRayPayloadReference(
@@ -609,7 +618,6 @@ struct InvocationContextReader
 /// and its helpers and replaces the input-read instructions with the corresponding values.
 VisibleAdapter createVisibleAdapter(
     IRModule* module,
-    TargetRequest* target,
     const SchemaStage& stage,
     IRStructType* contextType,
     UnownedStringSlice symbolName)
@@ -707,26 +715,19 @@ VisibleAdapter createVisibleAdapter(
         }
         else if (op == kIROp_PortableRTGetHitAttributes)
         {
-            // Triangle/curve attribute views carry no data themselves; their getters use the
-            // separate barycentric/front-facing/curve fields. Procedural attributes have an
-            // application-defined type packed in the shared committed-attribute storage. Its
-            // packing is independent of schema order and native Metal float3 padding.
-            if (isBuiltinAttributeView(operation))
+            // Triangle and curve views use separate built-ins. For a procedural hit, the
+            // winning Intersection shader stored this group's native attribute type in ray data.
+            if (isBuiltinAttributeView(operation) || isEmptyType(type))
                 value = builder.emitDefaultConstruct(type);
             else
             {
-                if (isEmptyType(type))
-                    value = builder.emitDefaultConstruct(type);
-                else
-                {
-                    auto packedSize = getAnyValueSize(type, target);
-                    SLANG_RELEASE_ASSERT(packedSize > 0);
-                    auto packedType = builder.getAnyValueType(packedSize);
-                    auto address = builder.emitBitCast(
-                        builder.getPtrType(packedType, AddressSpace::ThreadLocal),
-                        inputs.load(MetalRTInvocationField::HitAttributes));
-                    value = builder.emitUnpackAnyValue(type, builder.emitLoad(address));
-                }
+                auto attributes = builder.emitVar(type);
+                emitCopyHitAttributes(
+                    builder,
+                    attributes,
+                    inputs.load(MetalRTInvocationField::HitAttributes),
+                    type);
+                value = builder.emitLoad(attributes);
             }
         }
         else if (op == kIROp_MetalRTGetObjectSpaceRay)
@@ -893,7 +894,6 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
         {
             root = createVisibleAdapter(
                 module,
-                targetProgram->getTargetReq(),
                 stage,
                 invocationContexts.get(stage.stage),
                 symbolName);

@@ -20,6 +20,12 @@ struct RadianceAttributes
     float3 normal;
 }
 
+// This group shares RadiancePayload. Its attributes are larger but less aligned than float3.
+struct WideAttributes
+{
+    uint words[5];
+}
+
 struct ShadowAttributes
 {
     uint flags;
@@ -89,10 +95,28 @@ struct ShadowGroup : rt::IHitGroup
     typealias Intersection = ShadowIntersection;
 }
 
+struct WideIntersection : rt::IIntersectionShader
+{
+    typealias Context = HitContext<RadiancePayload, WideAttributes>;
+    static void invoke(rt::IntersectionInput<Context> input)
+    {
+        WideAttributes attributes = {};
+        input.reportHit(4.0, 10, attributes);
+    }
+}
+
+struct WideGroup : rt::IHitGroup
+{
+    typealias Context = WideIntersection.Context;
+    typealias ClosestHit = rt::NoClosestHit<Context>;
+    typealias AnyHit = rt::NoAnyHit<Context>;
+    typealias Intersection = WideIntersection;
+}
+
 struct Schema : rt::ITraceProgramSchema
 {
     typealias AS = rt::AccelerationStructure;
-    typealias HitGroups = rt::HitGroupList<RadianceGroup, ShadowGroup>;
+    typealias HitGroups = rt::HitGroupList<RadianceGroup, ShadowGroup, WideGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
@@ -121,12 +145,15 @@ void RayGeneration()
     output[1] = float4(shadow.visible);
 }
 
+// METAL: struct alignas(Attributes...) _SlangMetalHitAttributeStorage
+// METAL: { sizeof(Attributes)... };
+// METAL: uchar bytes[maxSize()];
 // METAL-NOT: visible]]
 // METAL-DAG: RadiancePayload{{.*}} payload_
 // METAL-DAG: ShadowPayload{{.*}} payload_
-// Each payload gets its own allocation with enough packed storage for compatible attributes.
-// METAL-DAG: AnyValue12{{.*}} committedAttributes_
-// METAL-DAG: AnyValue4{{.*}} committedAttributes_
+// Radiance needs 20 bytes for WideAttributes and 16-byte alignment for float3. Shadow needs four bytes.
+// METAL-DAG: _SlangMetalHitAttributeStorage<RadianceAttributes_{{[0-9]+}}, WideAttributes_{{[0-9]+}}> committedAttributes_
+// METAL-DAG: ShadowAttributes_{{[0-9]+}} committedAttributes_
 // METAL-NOT: intersection(bounding_box,
 // METAL-NOT: visible]]
 // METAL-NOT: metalTraceRay
@@ -135,12 +162,12 @@ void RayGeneration()
 // RADIANCE: ->count{{.*}}rt_ClosestHitInput_hitKind_get
 // RADIANCE: visible]] void RadianceClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
 // RADIANCE: (RadiancePayload{{.*}} thread*){{.*}}[[CONTEXT]]->payload_
-// RADIANCE: unpackAnyValue
+// RADIANCE: __builtin_memcpy(&{{_S[0-9]+}}, [[CONTEXT]]->attributes_{{[0-9]+}}, sizeof(RadianceAttributes_{{[0-9]+}}));
 // RADIANCE: RadianceClosestHit_invoke{{.*}}hitKind
 // RADIANCE-NOT: PortableRTRayData
 
 // SHADOW: ->visible{{.*}} = {{.*}}->flags
 // SHADOW: visible]] void ShadowClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
 // SHADOW: (ShadowPayload{{.*}} thread*){{.*}}[[CONTEXT]]->payload_
-// SHADOW: unpackAnyValue
+// SHADOW: __builtin_memcpy(&{{_S[0-9]+}}, [[CONTEXT]]->attributes_{{[0-9]+}}, sizeof(ShadowAttributes_{{[0-9]+}}));
 // SHADOW-NOT: PortableRTRayData
