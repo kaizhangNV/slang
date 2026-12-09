@@ -1152,7 +1152,7 @@ static void createNativeCandidateCallback(
     auto parameters = getParameters(builder, geometry, requirements.tags, instancePathType);
     IRFunc* contribution = nullptr;
     if (requirements.tags & UInt(MetalRTTag::Instancing))
-        contribution = createInstanceContribution(module, instancePathType);
+        contribution = createInstanceContributionLookupFunc(module, instancePathType);
     auto state = createCandidateStateLayout(module);
     builder.setInsertInto(module);
     auto function = builder.createFunc();

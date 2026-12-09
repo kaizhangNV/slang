@@ -47,7 +47,7 @@ IRFunc* createInstancePathOperation(IRModule* module, InstancePathOperation oper
     return function;
 }
 
-IRFunc* createInstanceContribution(IRModule* module, IRType* instancePathType)
+IRFunc* createInstanceContributionLookupFunc(IRModule* module, IRType* instancePathType)
 {
     IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());

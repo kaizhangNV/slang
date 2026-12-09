@@ -95,11 +95,12 @@ struct TraceProgramDescriptor : RefObject
 
     // Generated function to call when adding an instance's contribution to the hit-record index.
     // With ordinary instancing, if metadata[3] is 5, a hit on instance 3 adds 5 to the index.
-    IRFunc* instanceContribution = nullptr;
+    IRFunc* instanceContributionLookupFunc = nullptr;
 
-    // IR type of the lookup helper's second argument. Ordinary instancing passes one uint
-    // (e.g. 3). Nested instancing passes metal::array_ref<uint> (e.g. [3, 7], meaning instance
-    // 7 inside instance 3), so the helper can follow both indices through the metadata.
+    // IR type of the instance index path through the BVH. In a two-level BVH, a TLAS instance
+    // points directly to a BLAS, so one uint identifies the instance. For deeper BVHs, which
+    // this API supports only on Metal, the path is a metal::array_ref<uint> with one index per
+    // instance level. For example, [3, 7] identifies child instance 7 under instance 3.
     IRType* instancePathType = nullptr;
 
     // Whether any hit group has an any-hit or intersection shader. For example, a triangle
@@ -329,13 +330,18 @@ void createDescriptorResources(
         getInvocationFunctionSignature(builder, invocationContexts.closestHit),
         getInvocationFunctionSignature(builder, invocationContexts.callable),
         candidateResources);
+    // An instanced AS needs a lookup function to find the hit-record contribution for the
+    // instance Metal hit. A one-level Metal primitive AS has no instances and skips this lookup.
     if (programDescriptor.tags & UInt(MetalRTTag::Instancing))
     {
+        // Cache one lookup function per instance path type so program descriptors with the
+        // same path representation can share it.
         if (!instanceContributions.containsKey(instancePathType))
             instanceContributions.add(
                 instancePathType,
-                createInstanceContribution(module, instancePathType));
-        programDescriptor.instanceContribution = instanceContributions.getValue(instancePathType);
+                createInstanceContributionLookupFunc(module, instancePathType));
+        programDescriptor.instanceContributionLookupFunc =
+            instanceContributions.getValue(instancePathType);
     }
 }
 
@@ -481,8 +487,8 @@ void lowerTrace(
         rayData,
         builder
             .emitIntrinsicInst(resourcePointer, kIROp_MetalRTGetGlobalResourceContext, 0, nullptr),
-        programDescriptor.instanceContribution
-            ? static_cast<IRInst*>(programDescriptor.instanceContribution)
+        programDescriptor.instanceContributionLookupFunc
+            ? static_cast<IRInst*>(programDescriptor.instanceContributionLookupFunc)
             : integer(0),
         instanceContributionMetadata,
         payload ? builder.emitBitCast(erasedPointer, payload)

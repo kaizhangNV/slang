@@ -20,11 +20,9 @@ enum class InstancePathOperation
 /// the helper locally; this is the single mapping from path operations to their native spelling.
 IRFunc* createInstancePathOperation(IRModule* module, InstancePathOperation operation);
 
-/// Looks up the selected AS's contribution for an instance index or a complete multilevel path.
-/// Callers cache the helper by its canonical parameter type so candidate and committed-hit
-/// dispatch interpret the same metadata buffer. The pointer addresses the flat array or trie
-/// directly; no program-record directory is involved.
-IRFunc* createInstanceContribution(IRModule* module, IRType* instancePathType);
+/// Generates a function that reads the hit-record contribution from the selected AS's metadata.
+/// A scalar instance index selects a flat array entry. A multilevel path walks the metadata trie.
+IRFunc* createInstanceContributionLookupFunc(IRModule* module, IRType* instancePathType);
 
 } // namespace Metal
 } // namespace PortableRT
