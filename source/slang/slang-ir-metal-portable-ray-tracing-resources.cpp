@@ -61,30 +61,30 @@ MetalSBTLayout createMetalSBTLayout(
     {
         auto key = builder.createStructKey();
         builder.addNameHintDecoration(key, UnownedTerminatedStringSlice(name));
-        result.fieldsByRole[UInt(role)] =
+        result.sbtEntries[UInt(role)] =
             builder.createStructField(result.resourcesStruct, key, type);
     };
     IRInst* intersectionOperands[] = {
         builder.getIntValue(builder.getIntType(), tagMask),
         builder.getIntValue(builder.getIntType(), maxLevels),
     };
-    result.iftEntryType = builder.createStructType();
-    builder.addNameHintDecoration(result.iftEntryType, toSlice("PortableRTIFTEntry"));
+    result.iftEntry.type = builder.createStructType();
+    builder.addNameHintDecoration(result.iftEntry.type, toSlice("PortableRTIFTEntry"));
     auto tableKey = builder.createStructKey();
     builder.addNameHintDecoration(tableKey, toSlice("table"));
     // Each host-written IFT entry stores one GPU resource ID. The device pointer addresses
     // handle storage; lowerTrace decodes the loaded handle before passing the IFT to traversal.
-    result.iftHandleField = builder.createStructField(
-        result.iftEntryType,
+    result.iftEntry.handleField = builder.createStructField(
+        result.iftEntry.type,
         tableKey,
         builder.getType(
             kIROp_DescriptorHandleType,
             builder.getType(kIROp_MetalIntersectionFunctionTable, 2, intersectionOperands)));
-    builder.addPhysicalTypeDecoration(result.iftEntryType); // One eight-byte stored handle.
+    builder.addPhysicalTypeDecoration(result.iftEntry.type); // One eight-byte stored handle.
     addField(
         MetalRTDescriptorResource::Tables,
         builder.getPtrType(
-            result.iftEntryType,
+            result.iftEntry.type,
             AccessQualifier::Read,
             AddressSpace::Global,
             builder.getDefaultBufferLayoutType()),

@@ -379,7 +379,7 @@ void lowerTrace(
         return loadResource(
             builder,
             trace->getDescriptor(),
-            programDescriptor.sbtArgumentBuffer.getField(role));
+            programDescriptor.sbtArgumentBuffer.getEntry(role));
     };
     auto records = load(MetalRTDescriptorResource::Records);
     // The native AS and its metadata are loaded from the same selected argument buffer.
@@ -419,7 +419,7 @@ void lowerTrace(
         builder.emitFieldAddress(header, headerType.hitRecordStrideKey),
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride));
     auto candidateField =
-        programDescriptor.sbtArgumentBuffer.getField(MetalRTDescriptorResource::CandidateResources);
+        programDescriptor.sbtArgumentBuffer.getEntry(MetalRTDescriptorResource::CandidateResources);
     auto candidateAddress = builder.emitFieldAddress(
         builder.getPtrType(candidateField->getFieldType(), AddressSpace::Uniform),
         trace->getDescriptor(),
@@ -458,7 +458,7 @@ void lowerTrace(
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
-        programDescriptor.sbtArgumentBuffer.iftHandleField->getKey()));
+        programDescriptor.sbtArgumentBuffer.iftEntry.handleField->getKey()));
     auto table = builder.emitIntrinsicInst(
         cast<IRDescriptorHandleType>(tableHandle->getDataType())->getResourceType(),
         kIROp_CastDescriptorHandleToResource,
@@ -529,7 +529,7 @@ void lowerCallable(
     auto records = loadResource(
         builder,
         descriptor,
-        programDescriptor.sbtArgumentBuffer.getField(MetalRTDescriptorResource::Records));
+        programDescriptor.sbtArgumentBuffer.getEntry(MetalRTDescriptorResource::Records));
     auto uint3 = builder.getVectorType(builder.getUIntType(), 3);
     auto index = builder.emitIntrinsicInst(uint3, kIROp_MetalRTGetDispatchRaysIndex, 0, nullptr);
     auto dimensions =
@@ -551,7 +551,7 @@ void lowerCallable(
         builder.getIntValue(builder.getUIntType(), programDescriptor.callableStride),
         descriptor->getDataType(),
         programDescriptor.sbtArgumentBuffer
-            .getField(MetalRTDescriptorResource::CallableVisibleFunctionTable)
+            .getEntry(MetalRTDescriptorResource::CallableVisibleFunctionTable)
             ->getKey(),
         builder.emitIntrinsicInst(
             builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal),

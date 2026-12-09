@@ -64,7 +64,7 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
     for (UInt i = 0; i < fields->getFieldCount(); ++i)
     {
         SLANG_CHECK(
-            fields->getFieldLayoutAttrs()[i]->getFieldKey() == resources.fieldsByRole[i]->getKey());
+            fields->getFieldLayoutAttrs()[i]->getFieldKey() == resources.sbtEntries[i]->getKey());
         auto offset = fields->getFieldLayout(i)->findOffsetAttr(
             LayoutResourceKind::MetalArgumentBufferElement);
         SLANG_CHECK_ABORT(offset != nullptr);
@@ -76,17 +76,17 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
     }
 
     auto tables =
-        as<IRPtrType>(resources.getField(MetalRTDescriptorResource::Tables)->getFieldType());
+        as<IRPtrType>(resources.getEntry(MetalRTDescriptorResource::Tables)->getFieldType());
     SLANG_CHECK_ABORT(tables);
     SLANG_CHECK(tables->getAddressSpace() == AddressSpace::Global); // Host GPU address of entries.
     SLANG_CHECK(tables->getAccessQualifier() == AccessQualifier::Read);
-    SLANG_CHECK(tables->getValueType() == resources.iftEntryType);
-    SLANG_CHECK(resources.iftHandleField->getParent() == resources.iftEntryType);
-    auto tableHandle = as<IRDescriptorHandleType>(resources.iftHandleField->getFieldType());
+    SLANG_CHECK(tables->getValueType() == resources.iftEntry.type);
+    SLANG_CHECK(resources.iftEntry.handleField->getParent() == resources.iftEntry.type);
+    auto tableHandle = as<IRDescriptorHandleType>(resources.iftEntry.handleField->getFieldType());
     SLANG_CHECK_ABORT(tableHandle);
     SLANG_CHECK(tableHandle->getResourceType()->getOp() == kIROp_MetalIntersectionFunctionTable);
 
-    auto candidateField = resources.getField(MetalRTDescriptorResource::CandidateResources);
+    auto candidateField = resources.getEntry(MetalRTDescriptorResource::CandidateResources);
     SLANG_CHECK(candidateField->getFieldType() == resources.candidateResources.type);
     auto anyHitHandle =
         as<IRDescriptorHandleType>(resources.candidateResources.anyHitFunctions->getFieldType());

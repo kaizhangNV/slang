@@ -35,20 +35,28 @@ struct MetalSBTLayout : MetalRTArgumentBufferResources
     /// its anyHitFunctions handle to call the hit record's AnyHit shader.
     MetalRTCandidateResources candidateResources;
 
-    /// Element type of the host's intersection function table (IFT) array, e.g. tables[rayType].
-    IRStructType* iftEntryType = nullptr;
-
-    /// The handle field inside that element. A trace loads tables[rayType].table for traversal.
-    IRStructField* iftHandleField = nullptr;
-
-    /// Top-level argument-buffer fields indexed by ABI role, e.g. Tables selects the array
-    /// pointer and Records selects the pointer to the SBT record bytes.
-    IRStructField* fieldsByRole[UInt(MetalRTDescriptorResource::Count)] = {};
-
-    IRStructField* getField(MetalRTDescriptorResource role) const
+    /// Describes one entry in the host's intersection function table (IFT) array.
+    struct IFTEntryLayout
     {
-        return fieldsByRole[UInt(role)];
-    }
+        /// The struct type of tables[rayType].
+        IRStructType* type = nullptr;
+        /// The .table member that holds the IFT handle for traversal.
+        IRStructField* handleField = nullptr;
+    };
+    IFTEntryLayout iftEntry;
+
+    /// The Metal SBT argument buffer has six top-level entries in ABI order.
+    /// 0. Tables points to the array of intersection function tables, indexed by ray type.
+    /// 1. MissVisibleFunctionTable holds the Miss visible function table (VFT).
+    /// 2. ClosestHitVisibleFunctionTable holds the ClosestHit VFT.
+    /// 3. CallableVisibleFunctionTable holds the Callable VFT.
+    /// 4. Records points to the SBT record bytes.
+    /// 5. CandidateResources contains the procedural AnyHit VFT handle.
+    /// We keep their IR field declarations in an array so code generation can look up each
+    /// field by its MetalRTDescriptorResource role.
+    IRStructField* sbtEntries[UInt(MetalRTDescriptorResource::Count)] = {};
+
+    IRStructField* getEntry(MetalRTDescriptorResource role) const { return sbtEntries[UInt(role)]; }
 };
 
 /// Creates the common inline candidate-resource type containing the procedural AnyHit VFT.
