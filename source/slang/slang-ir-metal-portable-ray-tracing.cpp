@@ -106,7 +106,7 @@ struct TraceProgramDescriptor : RefObject
 
     // Whether any hit group has an any-hit or intersection shader. For example, a triangle
     // group with an any-hit filter needs intersect() to receive the callback table and ray data.
-    bool hasCandidates = false;
+    bool hasCandidatesHit = false;
 };
 
 /// Creates a field once and returns its canonical key for all subsequent loads and stores.
@@ -272,7 +272,8 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
         firstGeometry = false;
         // Any-hit or intersection requires candidate callbacks during traversal. The Metal
         // emitter uses this flag to pass the intersection-function table and ray data to intersect.
-        programDescriptor.hasCandidates |= group.anyHit.isPresent || group.intersection.isPresent;
+        programDescriptor.hasCandidatesHit |=
+            group.anyHit.isPresent || group.intersection.isPresent;
         // A fixed byte stride puts hit record i at hitSectionBase + i * hitStride without
         // summing the sizes of earlier records. Use the largest aligned record size, including
         // the header, so every hit group fits in one slot.
@@ -331,8 +332,8 @@ void createDescriptorResources(
         getInvocationFunctionSignature(builder, invocationContexts.closestHit),
         getInvocationFunctionSignature(builder, invocationContexts.callable),
         candidateResources);
-    // An instanced AS needs a lookup function to find the hit-record contribution for the
-    // instance Metal hit. A one-level Metal primitive AS has no instances and skips this lookup.
+    // If the AS has the instancing tag, synthesize the instance contribution lookup function.
+    // Metal also supports a one-level BVH called a primitive AS, which has no instances.
     if (programDescriptor.tags & UInt(MetalRTTag::Instancing))
     {
         // Cache one lookup function per instance path type so program descriptors with the
@@ -464,7 +465,7 @@ void lowerTrace(
         integer(programDescriptor.tags),
         integer(programDescriptor.maxLevels),
         integer(IRIntegerValue(programDescriptor.geometry)),
-        builder.getBoolValue(programDescriptor.hasCandidates),
+        builder.getBoolValue(programDescriptor.hasCandidatesHit),
         builder.getBoolValue(programDescriptor.schema.missShaders.getCount() != 0),
         builder.getBoolValue(programDescriptor.schema.hitGroups.getCount() != 0),
         trace->getRayOrigin(),
