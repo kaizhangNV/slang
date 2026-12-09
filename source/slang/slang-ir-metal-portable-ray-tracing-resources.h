@@ -24,17 +24,31 @@ struct MetalRTCandidateResources
     IRStructField* anyHitFunctions = nullptr;
 };
 
-/// Owns one schema's physical argument-buffer type. The source descriptor remains the canonical
-/// schema identity until physicalization replaces it; fields are indexed by the shared ABI role.
-struct MetalRTDescriptorResources : MetalRTArgumentBufferResources
+/// Describes the Metal argument buffer that represents a TraceProgramDescriptor's shader binding
+/// table (SBT). The host binds the function tables and record buffer described by these IR fields.
+struct MetalSBTLayout : MetalRTArgumentBufferResources
 {
+    /// The Slang descriptor type that lowering replaces with physicalParameterBlockType.
     IRTraceProgramDescriptorType* sourceType = nullptr;
-    MetalRTCandidateResources candidateResources;
-    IRStructType* tableEntryType = nullptr;
-    IRStructField* tableField = nullptr;
-    IRStructField* fields[UInt(MetalRTDescriptorResource::Count)] = {};
 
-    IRStructField* getField(MetalRTDescriptorResource role) const { return fields[UInt(role)]; }
+    /// Layout of the inline candidateResources field. A procedural intersection callback uses
+    /// its anyHitFunctions handle to call the hit record's AnyHit shader.
+    MetalRTCandidateResources candidateResources;
+
+    /// Element type of the host's intersection function table (IFT) array, e.g. tables[rayType].
+    IRStructType* iftEntryType = nullptr;
+
+    /// The handle field inside that element. A trace loads tables[rayType].table for traversal.
+    IRStructField* iftHandleField = nullptr;
+
+    /// Top-level argument-buffer fields indexed by ABI role, e.g. Tables selects the array
+    /// pointer and Records selects the pointer to the SBT record bytes.
+    IRStructField* fieldsByRole[UInt(MetalRTDescriptorResource::Count)] = {};
+
+    IRStructField* getField(MetalRTDescriptorResource role) const
+    {
+        return fieldsByRole[UInt(role)];
+    }
 };
 
 /// Creates the common inline candidate-resource type containing the procedural AnyHit VFT.
@@ -44,7 +58,7 @@ MetalRTCandidateResources createMetalRTCandidateResources(
 
 /// Creates the fixed descriptor's IFT-array pointer, four VFTs, and records pointer. The AnyHit
 /// VFT is an inline candidate-resource subobject; the source descriptor type stays unchanged.
-MetalRTDescriptorResources createMetalRTDescriptorResources(
+MetalSBTLayout createMetalSBTLayout(
     IRModule* module,
     IRTraceProgramDescriptorType* sourceType,
     UInt tagMask,
@@ -59,9 +73,9 @@ MetalRTDescriptorResources createMetalRTDescriptorResources(
 /// Existing bindings and array strides remain authoritative; only the opaque buffer's private
 /// contents become visible to target legalization. Source descriptor pointers are invalid
 /// afterward.
-void physicalizeMetalRTDescriptorResources(
+void applyMetalSBTLayouts(
     IRModule* module,
-    const List<MetalRTDescriptorResources>& resources,
+    const List<MetalSBTLayout>& resources,
     const List<MetalRTArgumentBufferResources>& additionalResources = {});
 
 } // namespace Slang

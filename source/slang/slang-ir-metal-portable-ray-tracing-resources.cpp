@@ -37,7 +37,7 @@ MetalRTCandidateResources createMetalRTCandidateResources(
     return result;
 }
 
-MetalRTDescriptorResources createMetalRTDescriptorResources(
+MetalSBTLayout createMetalSBTLayout(
     IRModule* module,
     IRTraceProgramDescriptorType* sourceType,
     UInt tagMask,
@@ -51,7 +51,7 @@ MetalRTDescriptorResources createMetalRTDescriptorResources(
     SLANG_RELEASE_ASSERT(candidateResources.type && candidateResources.anyHitFunctions);
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    MetalRTDescriptorResources result;
+    MetalSBTLayout result;
     result.sourceType = sourceType;
     result.candidateResources = candidateResources;
     result.resourcesStruct = builder.createStructType();
@@ -61,29 +61,30 @@ MetalRTDescriptorResources createMetalRTDescriptorResources(
     {
         auto key = builder.createStructKey();
         builder.addNameHintDecoration(key, UnownedTerminatedStringSlice(name));
-        result.fields[UInt(role)] = builder.createStructField(result.resourcesStruct, key, type);
+        result.fieldsByRole[UInt(role)] =
+            builder.createStructField(result.resourcesStruct, key, type);
     };
     IRInst* intersectionOperands[] = {
         builder.getIntValue(builder.getIntType(), tagMask),
         builder.getIntValue(builder.getIntType(), maxLevels),
     };
-    result.tableEntryType = builder.createStructType();
-    builder.addNameHintDecoration(result.tableEntryType, toSlice("PortableRTIFTEntry"));
+    result.iftEntryType = builder.createStructType();
+    builder.addNameHintDecoration(result.iftEntryType, toSlice("PortableRTIFTEntry"));
     auto tableKey = builder.createStructKey();
     builder.addNameHintDecoration(tableKey, toSlice("table"));
     // Each host-written IFT entry stores one GPU resource ID. The device pointer addresses
     // handle storage; lowerTrace decodes the loaded handle before passing the IFT to traversal.
-    result.tableField = builder.createStructField(
-        result.tableEntryType,
+    result.iftHandleField = builder.createStructField(
+        result.iftEntryType,
         tableKey,
         builder.getType(
             kIROp_DescriptorHandleType,
             builder.getType(kIROp_MetalIntersectionFunctionTable, 2, intersectionOperands)));
-    builder.addPhysicalTypeDecoration(result.tableEntryType); // One eight-byte stored handle.
+    builder.addPhysicalTypeDecoration(result.iftEntryType); // One eight-byte stored handle.
     addField(
         MetalRTDescriptorResource::Tables,
         builder.getPtrType(
-            result.tableEntryType,
+            result.iftEntryType,
             AccessQualifier::Read,
             AddressSpace::Global,
             builder.getDefaultBufferLayoutType()),
@@ -384,9 +385,9 @@ void collectVarLayoutDecorations(IRInst* parent, List<IRLayoutDecoration*>& resu
 }
 } // namespace
 
-void physicalizeMetalRTDescriptorResources(
+void applyMetalSBTLayouts(
     IRModule* module,
-    const List<MetalRTDescriptorResources>& resources,
+    const List<MetalSBTLayout>& resources,
     const List<MetalRTArgumentBufferResources>& additionalResources)
 {
     List<MetalRTArgumentBufferResources> argumentBuffers = additionalResources;

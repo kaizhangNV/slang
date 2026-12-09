@@ -53,7 +53,7 @@ struct TraceProgramDescriptor : RefObject
     // program's shader binding table (SBT). The buffer holds a pointer to the intersection function
     // table (IFT) entries, visible function table (VFT) handles, and a pointer to the shader record
     // bytes. This field is the compiler's IR description of that buffer and its fields.
-    MetalRTDescriptorResources sbtArgumentBuffer;
+    MetalSBTLayout sbtArgumentBuffer;
 
     // Metal feature bits shared by the intersector and intersection-function table so their
     // types agree. For example, a schema with primitive motion needs primitive_motion on both.
@@ -328,7 +328,7 @@ void createDescriptorResources(
 {
     IRBuilder builder(module);
     auto instancePathType = programDescriptor.instancePathType;
-    programDescriptor.sbtArgumentBuffer = createMetalRTDescriptorResources(
+    programDescriptor.sbtArgumentBuffer = createMetalSBTLayout(
         module,
         programDescriptor.sourceType,
         programDescriptor.tags,
@@ -458,7 +458,7 @@ void lowerTrace(
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
-        programDescriptor.sbtArgumentBuffer.tableField->getKey()));
+        programDescriptor.sbtArgumentBuffer.iftHandleField->getKey()));
     auto table = builder.emitIntrinsicInst(
         cast<IRDescriptorHandleType>(tableHandle->getDataType())->getResourceType(),
         kIROp_CastDescriptorHandleToResource,
@@ -792,7 +792,7 @@ void lowerMetalPortableRayTracing(
 
     // Native candidate callbacks belong to selected stage exports. A tracing entry only
     // selects the host's IFT; it does not generate schema-owned dispatch functions.
-    List<MetalRTDescriptorResources> resources;
+    List<MetalSBTLayout> resources;
     for (auto& pair : programDescriptors)
         resources.add(pair.second->sbtArgumentBuffer);
 
@@ -803,7 +803,7 @@ void lowerMetalPortableRayTracing(
     // supplies the shared global-resource pointers.
     lowerVisibleStageInputs(module, adapters);
     lowerLaunchQueries(module);
-    physicalizeMetalRTDescriptorResources(module, resources, accelerationStructureLayouts);
+    applyMetalSBTLayouts(module, resources, accelerationStructureLayouts);
 }
 
 } // namespace Slang

@@ -48,7 +48,7 @@ static IRVarLayout* createBinding(
 
 // Checks the private descriptor contents as seen by normal target layout consumers. The generated
 // field keys must belong to this descriptor, even when its enclosing generic shares source keys.
-static void checkDescriptorLayout(IRTypeLayout* layout, const MetalRTDescriptorResources& resources)
+static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& resources)
 {
     auto group = as<IRParameterGroupTypeLayout>(layout);
     SLANG_CHECK_ABORT(group != nullptr);
@@ -64,7 +64,7 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalRTDescriptorR
     for (UInt i = 0; i < fields->getFieldCount(); ++i)
     {
         SLANG_CHECK(
-            fields->getFieldLayoutAttrs()[i]->getFieldKey() == resources.fields[i]->getKey());
+            fields->getFieldLayoutAttrs()[i]->getFieldKey() == resources.fieldsByRole[i]->getKey());
         auto offset = fields->getFieldLayout(i)->findOffsetAttr(
             LayoutResourceKind::MetalArgumentBufferElement);
         SLANG_CHECK_ABORT(offset != nullptr);
@@ -80,9 +80,9 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalRTDescriptorR
     SLANG_CHECK_ABORT(tables);
     SLANG_CHECK(tables->getAddressSpace() == AddressSpace::Global); // Host GPU address of entries.
     SLANG_CHECK(tables->getAccessQualifier() == AccessQualifier::Read);
-    SLANG_CHECK(tables->getValueType() == resources.tableEntryType);
-    SLANG_CHECK(resources.tableField->getParent() == resources.tableEntryType);
-    auto tableHandle = as<IRDescriptorHandleType>(resources.tableField->getFieldType());
+    SLANG_CHECK(tables->getValueType() == resources.iftEntryType);
+    SLANG_CHECK(resources.iftHandleField->getParent() == resources.iftEntryType);
+    auto tableHandle = as<IRDescriptorHandleType>(resources.iftHandleField->getFieldType());
     SLANG_CHECK_ABORT(tableHandle);
     SLANG_CHECK(tableHandle->getResourceType()->getOp() == kIROp_MetalIntersectionFunctionTable);
 
@@ -118,8 +118,8 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
     auto second = createDescriptorType(builder);
     auto signature = builder.getFuncType(0, nullptr, builder.getVoidType());
     auto candidateResources = createMetalRTCandidateResources(module, signature);
-    List<MetalRTDescriptorResources> resources;
-    resources.add(createMetalRTDescriptorResources(
+    List<MetalSBTLayout> resources;
+    resources.add(createMetalSBTLayout(
         module,
         first,
         UInt(MetalRTTag::Instancing),
@@ -128,7 +128,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
         signature,
         signature,
         candidateResources));
-    resources.add(createMetalRTDescriptorResources(
+    resources.add(createMetalSBTLayout(
         module,
         second,
         UInt(MetalRTTag::Instancing),
@@ -193,7 +193,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
         global,
         createBinding(builder, groupBuilder.build(), LayoutResourceKind::MetalBuffer, 7, 3));
 
-    physicalizeMetalRTDescriptorResources(module, resources);
+    applyMetalSBTLayouts(module, resources);
 
     auto varLayout = cast<IRVarLayout>(global->findDecoration<IRLayoutDecoration>()->getLayout());
     auto binding = varLayout->findOffsetAttr(LayoutResourceKind::MetalBuffer);
@@ -228,8 +228,8 @@ SLANG_UNIT_TEST(metalPortableDescriptorGlobalLayoutOnlyKeys)
     auto descriptorType = createDescriptorType(builder);
     auto signature = builder.getFuncType(0, nullptr, builder.getVoidType());
     auto candidateResources = createMetalRTCandidateResources(module, signature);
-    List<MetalRTDescriptorResources> resources;
-    resources.add(createMetalRTDescriptorResources(
+    List<MetalSBTLayout> resources;
+    resources.add(createMetalSBTLayout(
         module,
         descriptorType,
         UInt(MetalRTTag::Instancing),
@@ -298,7 +298,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorGlobalLayoutOnlyKeys)
     builder.setInsertInto(descriptorGetter);
     builder.emitBlock();
     builder.emitReturn(descriptor);
-    physicalizeMetalRTDescriptorResources(module, resources);
+    applyMetalSBTLayouts(module, resources);
 
     auto layout = cast<IRVarLayout>(collected->findDecoration<IRLayoutDecoration>()->getLayout());
     auto group = cast<IRParameterGroupTypeLayout>(layout->getTypeLayout());
