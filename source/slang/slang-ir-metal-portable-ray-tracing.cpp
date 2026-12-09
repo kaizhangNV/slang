@@ -93,7 +93,12 @@ struct TraceProgramDescriptor : RefObject
     // CallShader index 3 reads the function-table slot from the header at callableBase + 96.
     IRIntegerValue callableStride = kMetalRTRecordHeaderSize;
 
-    // Generated function to call when adding an instance's contribution to the hit-record index.
+    // Generated function that looks up an instance's contribution from its index or instance path.
+    // On D3D and Vulkan (SPIR-V), the opaque AS stores this per-instance hit-record offset.
+    // The ray-tracing pipeline uses it to select the hit record automatically. On Metal, the
+    // generated shader needs the offset to calculate the hit-record index and dispatch the hit
+    // shader. We therefore lower the portable AS to a Metal argument buffer that holds the
+    // native AS and a pointer to a buffer of instance contributions supplied by the host.
     // With ordinary instancing, if metadata[3] is 5, a hit on instance 3 adds 5 to the index.
     IRFunc* instanceContributionLookupFunc = nullptr;
 
