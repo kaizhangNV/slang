@@ -7,16 +7,10 @@
 
 import slang.raytracing.portable;
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 // Both stages can use this context; intersection requires a procedural primitive.
 struct TestHitContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
@@ -24,7 +18,7 @@ struct TestHitContext : rt::IHitContext
 
 struct TestCallableContext : rt::ICallableContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = void;
 }
@@ -32,13 +26,13 @@ struct TestCallableContext : rt::ICallableContext
 // Checking callShader's stage restriction does not require assembling shader lists.
 struct TestSchema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 
-rt::TraceProgramDescriptor<TestSchema> program;
+rt::TraceProgramDescriptor<TestSchema, 1> program;
 
 void callCallableFromHelper()
 {

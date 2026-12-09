@@ -5,21 +5,15 @@ import slang.raytracing.portable;
 struct TestPayload { uint value; }
 struct TestRecord { uint value; }
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct TestHitContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = TestRecord;
 }
 
-[require(closesthit)]
+[require(portable_closesthit)]
 void updatePayload(in rt::ClosestHitInput<TestHitContext> input)
 {
     // Copying a view preserves access to the same payload and selected SBT record.
@@ -27,7 +21,7 @@ void updatePayload(in rt::ClosestHitInput<TestHitContext> input)
     local.payload.value = local.record.value;
 }
 
-[require(closesthit)]
+[require(portable_closesthit)]
 void closestHitHelper(in rt::ClosestHitInput<TestHitContext> input)
 {
     rt::ClosestHitInput<TestHitContext> explicitCopy = input;
@@ -39,7 +33,7 @@ void closestHitHelper(in rt::ClosestHitInput<TestHitContext> input)
     updatePayload(rt::ClosestHitInput<TestHitContext>(input));
 }
 
-[require(anyhit)]
+[require(portable_anyhit)]
 void anyHitHelper(in rt::AnyHitInput<TestHitContext> input)
 {
     let local = input;
@@ -48,14 +42,14 @@ void anyHitHelper(in rt::AnyHitInput<TestHitContext> input)
 
 struct TestProceduralContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = TestRecord;
 }
 
-[require(intersection, cuda)]
-[require(intersection, metal)]
+[require(portable_intersection, cuda)]
+[require(portable_intersection, metal)]
 void intersectionHelper(in rt::IntersectionInput<TestProceduralContext> input)
 {
     let local = input;
@@ -64,19 +58,19 @@ void intersectionHelper(in rt::IntersectionInput<TestProceduralContext> input)
 
 struct TestCallableContext : rt::ICallableContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = TestPayload;
     typealias Record = TestRecord;
 }
 
-[require(callable)]
+[require(portable_callable)]
 void callableHelper(in rt::CallableInput<TestCallableContext> input)
 {
     let local = input;
     local.data.value = local.record.value;
 }
 
-[require(closesthit)]
+[require(portable_closesthit)]
 void choose(in rt::ClosestHitInput<TestHitContext> input, float value) {}
 void choose(int first, int second) {}
 

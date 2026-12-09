@@ -2,20 +2,14 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct Context : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = uint;
 }
 
-[require(miss)]
+[require(portable_miss)]
 void useView(in rt::MissInput<Context> input)
 {
     // Compiler-inserted initialization must also respect the private constructor.

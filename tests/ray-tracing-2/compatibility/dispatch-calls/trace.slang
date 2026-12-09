@@ -9,15 +9,9 @@ struct Payload
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Record = void;
 }
@@ -30,18 +24,19 @@ struct StructuralMiss : rt::IMissShader
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::MissShaderList<StructuralMiss>;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }
 
 rt::AccelerationStructure scene;
-rt::TraceProgramDescriptor<Schema> program;
+RaytracingAccelerationStructure nativeScene;
+rt::TraceProgramDescriptor<Schema, 1> program;
 
 void traceNative(rt::RayTraversalDesc desc, inout Payload payload)
 {
-    TraceRay(scene, 0, 0xff, 0, 0, 0, desc.ray, payload);
+    TraceRay(nativeScene, 0, 0xff, 0, 0, 0, desc.ray, payload);
 }
 
 [shader("raygeneration")]

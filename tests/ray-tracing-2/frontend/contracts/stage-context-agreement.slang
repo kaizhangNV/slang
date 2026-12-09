@@ -6,21 +6,9 @@ struct PayloadA {}
 struct PayloadB {}
 struct MaterialRecord {}
 
-struct TraceContextA : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
-struct TraceContextB : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContextA : rt::IHitContext
 {
-    typealias TraceContext = TraceContextA;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = PayloadA;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = MaterialRecord;
@@ -28,7 +16,7 @@ struct HitContextA : rt::IHitContext
 
 struct HitContextB : rt::IHitContext
 {
-    typealias TraceContext = TraceContextB;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = PayloadB;
     typealias Primitive = rt::TrianglePrimitive;
     typealias Record = MaterialRecord;

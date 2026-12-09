@@ -7,15 +7,9 @@ import slang.raytracing.portable;
 import magic_stage_library;
 import magic_stage_secondary_library;
 
-struct Traversal : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct SharedContext : rt::IPayloadContext, rt::ICallableContext
 {
-    typealias TraceContext = Traversal;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = uint;
     typealias Record = void;
     typealias CallableData = uint;

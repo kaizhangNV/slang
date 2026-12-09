@@ -8,12 +8,6 @@ struct PayloadData
     uint value;
 }
 
-struct MyTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct FakeHitGroups : rt::IHitGroupList
 //CHECK:                   ^^^^^^^^^^^^^ cannot inherit from type 'rt.IHitGroupList' marked 'sealed' in module 'portable'
 {
@@ -34,14 +28,14 @@ struct FakeCallableShaders : rt::ICallableShaderList
 
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = MyTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias HitGroups = FakeHitGroups;
     typealias MissShaders = FakeMissShaders;
     typealias CallableShaders = FakeCallableShaders;
 }
 
 rt::AccelerationStructure scene;
-rt::TraceProgramDescriptor<Schema> descriptor;
+rt::TraceProgramDescriptor<Schema, 1> descriptor;
 
 [shader("raygeneration")]
 void main()

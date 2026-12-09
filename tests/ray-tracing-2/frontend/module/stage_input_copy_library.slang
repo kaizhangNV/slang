@@ -5,20 +5,14 @@ namespace input_copy
 public struct Payload { uint value; }
 public struct Record { uint value; }
 
-public struct TraceContext : rt::ITraceContext
-{
-    public typealias AccelerationStructure = rt::AccelerationStructure;
-    public typealias Motion = rt::NoMotion;
-}
-
 public struct Context : rt::IPayloadContext
 {
-    public typealias TraceContext = input_copy::TraceContext;
+    public typealias AS = rt::AccelerationStructure;
     public typealias Payload = input_copy::Payload;
     public typealias Record = input_copy::Record;
 }
 
-[require(miss)]
+[require(portable_miss)]
 public void updatePayload(in rt::MissInput<Context> input)
 {
     rt::MissInput<Context> local = input;

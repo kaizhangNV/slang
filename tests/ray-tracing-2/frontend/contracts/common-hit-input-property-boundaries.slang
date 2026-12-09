@@ -4,15 +4,9 @@ import slang.raytracing.portable;
 
 struct Payload {}
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
@@ -47,6 +41,11 @@ struct Miss : rt::IMissShader
 
     static void invoke(in rt::MissInput<Context> input)
     {
+        let time = input.time;
+/*CHECK:
+                         ^^^^ member not found
+                         ^^^^ 'time' is not a member of 'rt.MissInput<HitContext>'.
+*/
         let primitiveIndex = input.primitiveIndex;
 /*CHECK:
                                    ^^^^^^^^^^^^^^ member not found

@@ -3,7 +3,7 @@ implementing portable;
 namespace rt
 {
 
-/// Identifies the motion model used by every trace and stage in a program schema.
+/// Identifies the motion supported by a portable acceleration structure.
 ///
 /// Applications select one of the standard motion types below. The interface is sealed because
 /// lowering must map each motion model to a known target ABI.
@@ -30,6 +30,7 @@ public interface IEnabledRayMotion : IRayMotion {}
 /// @par Constraints
 /// Conforms to `IRayMotion`, but not `IEnabledRayMotion`, so hit and miss inputs do not expose
 /// `time` for this motion model.
+[KnownBuiltin("RayTracingNoMotion")]
 public struct NoMotion : IRayMotion {}
 
 /// Selects Metal primitive motion without moving acceleration-structure instances.
@@ -37,6 +38,7 @@ public struct NoMotion : IRayMotion {}
 /// @par Constraints
 /// Conforms to `IEnabledRayMotion` and requires Metal library version 2.4 or later.
 [require(metallib_2_4)]
+[KnownBuiltin("RayTracingPrimitiveMotion")]
 public struct PrimitiveMotion : IEnabledRayMotion {}
 
 /// Selects instance motion and passes `RayTraversalDesc.time` to native traversal.
@@ -48,6 +50,7 @@ public struct PrimitiveMotion : IEnabledRayMotion {}
 /// @par Constraints
 /// Conforms to `IEnabledRayMotion` and requires `portable_raytracing_instance_motion`.
 [require(portable_raytracing_instance_motion)]
+[KnownBuiltin("RayTracingInstanceMotion")]
 public struct InstanceMotion : IEnabledRayMotion {}
 
 /// Selects Metal traversal with both primitive and instance motion enabled.
@@ -55,6 +58,7 @@ public struct InstanceMotion : IEnabledRayMotion {}
 /// @par Constraints
 /// Conforms to `IEnabledRayMotion` and requires Metal library version 2.4 or later.
 [require(metallib_2_4)]
+[KnownBuiltin("RayTracingPrimitiveAndInstanceMotion")]
 public struct PrimitiveAndInstanceMotion : IEnabledRayMotion {}
 
 /// Describes a ray origin, interval, and direction.
@@ -94,9 +98,9 @@ public typealias RayDesc = RayDesc;
 
 /// Supplies the per-call traversal controls and native SBT selectors.
 ///
-/// A program schema defines which stage programs are available, while `sbtOffset`, `sbtStride`,
-/// and `missIndex` select runtime records from the host-built SBT. `time` is consumed only by a
-/// motion-enabled trace context.
+/// A program schema defines which stage programs are available. The descriptor fixes the geometry
+/// multiplier; `rayType` and `missIndex` select runtime records from the host-built SBT. `time` is
+/// consumed when tracing a motion-enabled acceleration structure.
 public struct RayTraversalDesc
 {
     /// Supplies the ray origin, direction, and traversal interval.
@@ -109,9 +113,8 @@ public struct RayTraversalDesc
     /// Supplies the sampling time for a motion-enabled trace call.
     ///
     /// @par Constraints
-    /// Consumed when the selected motion model implements `IEnabledRayMotion`; a `NoMotion`
-    /// context does not consume it. This `float` field adds no range check, so the caller must use
-    /// the time domain expected by the target's acceleration structure.
+    /// Consumed when the selected AS motion type implements `IEnabledRayMotion`. The caller must
+    /// use the time domain expected by the target acceleration structure.
     public float time;
 
     /// Combines the core module's `RAY_FLAG` constants with bitwise OR; `RAY_FLAG` is a `uint`.
@@ -142,22 +145,12 @@ public struct RayTraversalDesc
     /// consistent with the instance masks stored in the acceleration structure.
     public uint instanceMask;
 
-    /// Supplies the ray's offset when selecting a hit-group record from the shader binding table.
-    /// A host can use this as the ray-type column of a logical geometry-by-ray-type table.
+    /// Selects the ray-type column of the descriptor's hit-record table.
     ///
     /// @par Constraints
-    /// Uses a runtime `uint`, not a schema-list index. The caller must choose this offset together
-    /// with `sbtStride` and the acceleration structure's record offsets to select a valid record
-    /// in the host-built shader binding table.
-    public uint sbtOffset;
-
-    /// Supplies the stride applied to the geometry contribution when selecting a hit-group record.
-    /// Counts records rather than bytes. For two ray-type columns per geometry row, use 2.
-    ///
-    /// @par Constraints
-    /// Uses a runtime `uint`. Its value must agree with the host-built shader binding table's
-    /// geometry layout and the native traversal operation's supported selector range.
-    public uint sbtStride;
+    /// Uses a runtime `uint`, not a schema-list index. The caller supplies a valid ray type for the
+    /// descriptor and a compatible host-built table. This field adds no runtime bounds check.
+    public uint rayType;
 
     /// Selects the miss record used when traversal finds no accepted hit.
     ///
@@ -167,39 +160,67 @@ public struct RayTraversalDesc
     public uint missIndex;
 }
 
-/// Identifies an acceleration-structure topology understood by structural tracing.
+/// Identifies the topology and motion supported by a portable acceleration structure.
 ///
-/// The interface is sealed because lowering maps each supported topology to a fixed native
-/// acceleration-structure representation.
+/// Metal includes motion in the shader type of a bound acceleration structure. If each trace
+/// chose its own motion mode, two calls could require different types for the same binding.
+/// Declaring `Motion` on the AS gives the bound resource, the intersector, and separately
+/// compiled intersection callbacks consistent motion tags.
+///
+/// On Metal, the host fills the same two argument-buffer fields for every motion mode. It
+/// supplies a compatible native AS and a pointer to that AS's instance contribution data for
+/// hit-record lookup. For example, an `AccelerationStructure<InstanceMotion>` binding expects
+/// `acceleration_structure<instancing, instance_motion>` in the native AS field.
+///
+/// D3D keeps its acceleration-structure SRV, Vulkan (SPIR-V) its acceleration-structure
+/// descriptor, and OptiX its `OptixTraversableHandle`. Each target uses the same host binding
+/// for every motion mode it supports.
 ///
 /// @par Constraints
-/// Only the standard library can add conforming types. A trace context's `AccelerationStructure`
-/// associated type must satisfy this contract.
+/// Only the standard library can add conforming types so the compiler can map each topology
+/// and motion mode to its native representation.
 [sealed]
-public interface IAccelerationStructure {}
+public interface IAccelerationStructure
+{
+    /// Selects whether primitives, instances, both, or neither can move. Each ray can sample
+    /// the same motion-enabled AS at a different `RayTraversalDesc.time`, including zero.
+    associatedtype Motion : IRayMotion;
+}
 
-/// Makes the existing native acceleration-structure handle usable with the structural API.
-///
-/// It represents portable two-level TLAS-to-BLAS traversal (or Metal IAS-to-primitive-AS
-/// traversal).
-///
-/// The core module already declares this intrinsic resource type in `hlsl.meta.slang`. Extending
-/// it preserves the type accepted by existing bindings and native trace operations; declaring a
-/// new struct here would introduce a distinct type. The extension also keeps the core module
-/// independent of this experimental module's interface.
-///
-/// @par Specialization
-/// Extends the core `RaytracingAccelerationStructure` type with `IAccelerationStructure`
-/// conformance. There are no generic constraints; this conformance identifies that concrete
-/// handle as the portable two-level topology.
-public extension RaytracingAccelerationStructure : IAccelerationStructure {}
+/// Selects the scalar instance accessors for every motion mode of the portable two-level AS.
+[sealed]
+internal interface ITwoLevelAccelerationStructure : IAccelerationStructure {}
 
-/// Names the portable two-level acceleration-structure handle.
+/// Represents two-level TLAS-to-BLAS traversal, or Metal IAS-to-primitive-AS traversal.
 ///
+/// On native ray-tracing targets this has the same representation as the core
+/// `RaytracingAccelerationStructure`. On Metal the host binds an argument buffer containing
+/// the native acceleration structure and its instance-contribution data. Keeping them together
+/// lets one trace program select different acceleration structures with different instance data.
+/// The core type retains its native Metal representation for APIs such as `RayQuery`.
+///
+/// @tparam M Motion supported by this AS, defaulting to `NoMotion`.
 /// @par Constraints
-/// This alias is exactly `RaytracingAccelerationStructure`, which conforms to the sealed
-/// `IAccelerationStructure` interface. It does not denote the multilevel handle family.
-public typealias AccelerationStructure = RaytracingAccelerationStructure;
+/// Conforms to the sealed `IAccelerationStructure` contract. `Handle` can be stored in ordinary
+/// buffer data and resolves to this resource through the usual descriptor-handle operations.
+__intrinsic_type(RaytracingAccelerationStructure, 2)
+[KnownBuiltin("RayTracingAccelerationStructure")]
+public struct AccelerationStructure<M : IRayMotion = NoMotion>
+    : ITwoLevelAccelerationStructure, __IDynamicResourceCastable<__DynamicResourceKind.General>
+{
+    public typealias Motion = M;
+    public static const DescriptorKind kind = DescriptorKind.AccelerationStructure;
+    public static const DescriptorAccess descriptorAccess = DescriptorAccess.Read;
+    public typealias Handle = DescriptorHandle<AccelerationStructure<M>>;
+
+    // Match kConversionCost_ImplicitDereference in the core resource Handle constructors.
+    __implicit_conversion(10)
+    [ForceInline]
+    public __init(Handle handle)
+    {
+        return getDescriptorFromHandle(handle);
+    }
+}
 
 /// Refines `IAccelerationStructure` for handles with a maximum traversal depth.
 ///
@@ -225,22 +246,27 @@ internal interface IMultiLevelAccelerationStructure : IAccelerationStructure
 /// Represents Metal traversal with an explicit maximum acceleration-structure depth.
 ///
 /// `maxLevelCount` includes the primitive acceleration structure and every instance level on the
-/// path to it. A value of one represents direct primitive-AS traversal; larger values enable
-/// Metal's multi-level traversal. A hit path therefore contains at most `maxLevelCount - 1`
-/// instances.
+/// path to it. One represents direct primitive-AS traversal, two uses ordinary instancing,
+/// and larger values enable Metal's multi-level traversal. A hit path therefore contains at most `maxLevelCount - 1`
+/// instances. Like `AccelerationStructure`, this binds a Metal argument buffer containing the
+/// native acceleration structure and its instance-contribution data for the whole path.
 ///
 /// @tparam maxLevelCount Maximum depth, including the final primitive acceleration structure.
 /// This integer parameter is a type-level constant, not the runtime number of instances hit.
+/// @tparam M Motion supported by this AS, defaulting to `NoMotion`.
 ///
 /// @par Constraints
 /// Requires Metal and conforms to the internal `IMultiLevelAccelerationStructure` contract,
-/// which inherits `IAccelerationStructure`. The parameter is declared as `int` with no
-/// language-level range constraint; the caller must select a depth supported by Metal.
+/// which inherits `IAccelerationStructure`. The level count must be in [1, 32]. A generic or
+/// link-time count is checked when specialization or linking supplies its concrete value.
 [require(metal)]
 __intrinsic_type(RaytracingAccelerationStructure)
-public struct MultiLevelAccelerationStructure<let maxLevelCount : int>
+[KnownBuiltin("RayTracingMultiLevelAccelerationStructure")]
+public struct MultiLevelAccelerationStructure<let maxLevelCount : int, M : IRayMotion = NoMotion>
     : IMultiLevelAccelerationStructure
 {
+    public typealias Motion = M;
+
     /// Gives the maximum acceleration-structure depth, including the primitive level.
     ///
     /// @par Constraints
@@ -249,6 +275,11 @@ public struct MultiLevelAccelerationStructure<let maxLevelCount : int>
     /// does not describe the actual path length of a particular hit.
     public static const uint levelCount = maxLevelCount;
 }
+
+/// Reads candidate or committed triangle orientation from the current Metal invocation.
+[require(metal, portable_anyhit_closesthit)]
+__intrinsic_op(metalRTGetTriangleFrontFacing)
+internal bool __metalRTGetTriangleFrontFacing();
 
 /// Exposes the built-in attributes of a triangle hit as a zero-storage property view.
 ///
@@ -259,25 +290,27 @@ public struct TriangleData
     /// Reads the two barycentric coordinates supplied for the triangle hit.
     ///
     /// @par Constraints
-    /// Requires `anyhit_closesthit`, so access is available only in supported
+    /// Requires `portable_anyhit_closesthit`, so access is available only in supported
     /// any-hit and closest-hit stages. The coordinates describe built-in triangle intersection
     /// state, rather than application-defined procedural attributes.
     ///
-    /// @todo A following PR must connect this getter to native hit attributes or Metal stage state.
-    [require(anyhit_closesthit)]
+    /// Native adapters read this value from their triangle hit attributes. Metal adapters obtain
+    /// it from candidate or committed-hit state.
+    [require(portable_anyhit_closesthit)]
     public property float2 barycentricCoord
     {
+        __intrinsic_op(portableRTGetTriangleBarycentricCoord)
         get;
     }
 
     /// Reports whether the ray hit the triangle's front face according to native face orientation.
     ///
     /// @par Constraints
-    /// Requires `anyhit_closesthit`, so access is available only in supported
+    /// Requires `portable_anyhit_closesthit`, so access is available only in supported
     /// any-hit and closest-hit stages. Reads built-in triangle state for the current hit.
     ///
-    /// @todo A following PR must synthesize Metal's candidate or committed-hit facing value.
-    [require(anyhit_closesthit)]
+    /// Metal adapters supply candidate or committed-hit facing state independently of barycentrics.
+    [require(portable_anyhit_closesthit)]
     public property bool frontFacing
     {
         get
@@ -290,12 +323,7 @@ public struct TriangleData
             case cuda:
                 return HitKind() == HIT_KIND_TRIANGLE_FRONT_FACE;
             case metal:
-                // TODO: A following PR must synthesize the candidate's [[front_facing]] input or
-                // the committed intersection result's triangle_front_facing value.
-                static_assert(
-                    false,
-                    "Metal structural ray-tracing frontFacing requires compiler synthesis");
-                return false; // Unreachable; required by return checking.
+                return __metalRTGetTriangleFrontFacing();
             }
         }
     }
@@ -315,10 +343,10 @@ public struct CurveData
     /// Uses a `float` and inherits `CurveData`'s Metal library version 3.1 requirement. The getter
     /// has no additional declared stage or numeric-range constraint.
     ///
-    /// @todo A following PR must synthesize this getter from Metal's candidate or committed curve
-    /// data.
+    /// Metal adapters supply this value from candidate or committed curve data.
     public property float parameter
     {
+        __intrinsic_op(portableRTGetCurveParameter)
         get;
     }
 }
@@ -336,6 +364,7 @@ public interface IIntersectionPrimitive
     /// This associated type has no conformance constraint. Built-in primitives select their
     /// zero-storage `TriangleData` or `CurveData` view; procedural primitives select the value
     /// type reported by their intersection shader.
+    [KnownBuiltin("RayTracingPrimitiveAttributes")]
     associatedtype Attributes;
 }
 
@@ -369,6 +398,7 @@ public interface ICustomIntersectionPrimitive : IIntersectionPrimitive {}
 ///
 /// @par Constraints
 /// Conforms to `IBuiltinIntersectionPrimitive`, so a matching hit group uses `NoIntersection`.
+[KnownBuiltin("RayTracingTrianglePrimitive")]
 public struct TrianglePrimitive : IBuiltinIntersectionPrimitive
 {
     /// Selects the built-in triangle attribute view for matching hit-stage inputs.
@@ -385,6 +415,7 @@ public struct TrianglePrimitive : IBuiltinIntersectionPrimitive
 /// Conforms to `IBuiltinIntersectionPrimitive`, so a matching hit group uses `NoIntersection`.
 /// Requires Metal library version 3.1 or later.
 [require(metallib_3_1)]
+[KnownBuiltin("RayTracingCurvePrimitive")]
 public struct CurvePrimitive : IBuiltinIntersectionPrimitive
 {
     /// Selects the built-in curve attribute view for matching hit-stage inputs.
@@ -406,6 +437,7 @@ public struct CurvePrimitive : IBuiltinIntersectionPrimitive
 /// @par Constraints
 /// Conforms to `ICustomIntersectionPrimitive`. A matching hit group must supply an intersection
 /// shader; `NoIntersection` requires a built-in primitive and cannot be selected for this type.
+[KnownBuiltin("RayTracingBoundingBoxPrimitive")]
 public struct BoundingBoxPrimitive<CustomAttributes> : ICustomIntersectionPrimitive
 {
     /// Selects the application-defined attributes reported by the intersection shader.
