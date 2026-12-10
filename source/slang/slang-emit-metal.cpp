@@ -1302,8 +1302,7 @@ bool MetalSourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
 }
 
 // Metal requires the [[payload]] parameter to be a ray_data reference. Its canonical IR value
-// is still an address, so all operand uses take that reference's address. This also makes casts
-// from the common header to a selected payload carrier obey ordinary pointer emission.
+// is an address, so emit its address when an instruction uses the parameter as a pointer.
 void MetalSourceEmitter::emitOperandImpl(IRInst* inst, EmitOpInfo const& outerPrec)
 {
     auto param = as<IRParam>(inst);

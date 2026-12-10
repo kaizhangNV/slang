@@ -1158,7 +1158,7 @@ static void createNativeCandidateCallback(
     UnownedStringSlice symbolName)
 {
     IRBuilder builder(module);
-    auto carrier = createRayDataPrefix(module, header, stage.input->getPayloadType());
+    auto rayDataPrefix = createRayDataPrefix(module, header, stage.input->getPayloadType());
     bool procedural = geometry == MetalRTGeometryKind::BoundingBox;
     auto nativeResult = createResult(module, procedural);
     auto instancePathType = requirements.maxLevels > 0 ? builder.getType(kIROp_MetalRTInstancePath)
@@ -1182,7 +1182,7 @@ static void createNativeCandidateCallback(
     List<IRType*> types;
     for (auto parameter : parameters)
         types.add(parameter.type);
-    types.add(builder.getPtrType(carrier.type, AddressSpace::MetalRayData));
+    types.add(builder.getPtrType(rayDataPrefix.type, AddressSpace::MetalRayData));
     function->setFullType(builder.getFuncType(types, nativeResult.type));
     builder.setInsertInto(function);
     builder.emitBlock();
@@ -1202,17 +1202,18 @@ static void createNativeCandidateCallback(
     auto rayData = builder.emitParam(types.getLast());
     builder.addNameHintDecoration(rayData, toSlice("rayData"));
     builder.addTargetSystemValueDecoration(rayData, toSlice("payload"));
-    auto local = builder.emitVar(carrier.type);
+    auto local = builder.emitVar(rayDataPrefix.type);
     builder.emitStore(local, builder.emitLoad(rayData));
-    auto localHeader = builder.emitFieldAddress(local, carrier.headerKey);
+    auto localHeader = builder.emitFieldAddress(local, rayDataPrefix.headerKey);
     // Allocate the runtime state shared by this callback, its stage body and nested AnyHit calls.
     auto context = builder.emitVar(state.type);
     builder.emitStore(context, builder.emitDefaultConstruct(state.type));
     auto erasedPointer = getAnyHitFunctionSignature(builder)->getParamType(0);
     IRInst* payload = builder.getNullPtrValue(erasedPointer);
-    if (carrier.payloadKey)
-        payload =
-            builder.emitBitCast(erasedPointer, builder.emitFieldAddress(local, carrier.payloadKey));
+    if (rayDataPrefix.payloadKey)
+        payload = builder.emitBitCast(
+            erasedPointer,
+            builder.emitFieldAddress(local, rayDataPrefix.payloadKey));
     storeField(builder, context, state.payload, payload);
     auto instance = values.tryGetValue(kIROp_MetalRTGetInstanceIndex);
     auto record = getRecordAddress(
@@ -1249,18 +1250,18 @@ static void createNativeCandidateCallback(
             state.committedHitKind,
             builder.emitFieldAddress(localHeader, header.customHitKindKey));
     }
-    struct CarrierInput
+    struct HeaderInput
     {
         IRStructKey* key;
         IROp op;
     };
-    CarrierInput carrierInputs[] = {
+    HeaderInput headerInputs[] = {
         {header.minDistanceKey, kIROp_MetalRTGetMinDistance},
         {header.rayTimeKey, kIROp_MetalRTGetRayTime},
         {header.rayFlagsKey, kIROp_MetalRTGetRayFlags},
         {header.dispatchRaysIndexKey, kIROp_MetalRTGetDispatchRaysIndex},
         {header.dispatchRaysDimensionsKey, kIROp_MetalRTGetDispatchRaysDimensions}};
-    for (auto input : carrierInputs)
+    for (auto input : headerInputs)
         if (!values.containsKey(input.op))
             values.add(input.op, loadField(builder, localHeader, input.key));
     for (auto input : state.inputs)

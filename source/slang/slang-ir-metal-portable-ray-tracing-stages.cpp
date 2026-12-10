@@ -55,11 +55,14 @@ RayDataHeader createRayDataHeader(
     return result;
 }
 
-RayData createRayDataPrefix(IRModule* module, const RayDataHeader& header, IRType* payloadType)
+RayDataPrefix createRayDataPrefix(
+    IRModule* module,
+    const RayDataHeader& header,
+    IRType* payloadType)
 {
     IRBuilder builder(module);
     builder.setInsertInto(module);
-    RayData result;
+    RayDataPrefix result;
     result.type = builder.createStructType();
     builder.addNameHintDecoration(result.type, toSlice("PortableRTRayData"));
     result.header = &header;
@@ -142,12 +145,12 @@ void emitCopyHitAttributes(IRBuilder& builder, IRInst* dst, IRInst* src, IRType*
 
 IRInst* getRayPayloadReference(
     IRBuilder& builder,
-    const RayData& carrier,
+    const RayDataPrefix& prefixType,
     IRInst* rayData,
     IRType* payloadType)
 {
-    if (carrier.payloadKey)
-        return builder.emitFieldAddress(rayData, carrier.payloadKey);
+    if (prefixType.payloadKey)
+        return builder.emitFieldAddress(rayData, prefixType.payloadKey);
 
     SLANG_RELEASE_ASSERT(isEmptyType(payloadType));
     return recoverStageDataPointer(builder, nullptr, payloadType);

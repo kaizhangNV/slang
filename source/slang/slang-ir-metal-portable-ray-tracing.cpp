@@ -19,11 +19,13 @@ namespace
 using namespace PortableRT;
 using namespace PortableRT::Metal;
 
-/// Native callbacks know the header/payload prefix. The offset in the header locates the slot
-/// shared by procedural hit attributes, whose native types can differ between hit groups.
-struct RayDataAllocation
+/// Describes the Metal ray_data type that a trace passes to its intersection callbacks.
+/// Shader code sees its declared payload through input.payload. The compiler adds a private
+/// header alongside it, for example to tell a callback where to find the ray's hit record.
+/// For procedural hits, the header also gives the byte offset of the optional attribute slot.
+struct RayDataType
 {
-    RayData prefix;
+    RayDataPrefix prefix;
     IRStructType* type = nullptr;
     IRStructKey* prefixKey = nullptr;
     IRStructKey* attributesKey = nullptr;
@@ -70,9 +72,10 @@ struct TraceProgramDescriptor : RefObject
     // intersection callback later reads to find its hit record.
     const RayDataHeader* header = nullptr;
 
-    // Cache of generated ray-data layouts by payload storage type. For example, two trace sites
-    // using ColorPayload reuse one ray-data struct type. Each allocates its own instance.
-    Dictionary<IRType*, RayDataAllocation> carriers;
+    // Maps the user payload's IR storage type to the full Metal ray_data type for this schema.
+    // Two traces with ColorPayload reuse the same type, but each ray has its own data.
+    // Empty payload types share the void key because they need no payload field.
+    Dictionary<IRType*, RayDataType> rayDataTypesByPayload;
 
     // Byte step between hit records, large enough for the largest hit entry including its header
     // and padding. With a 48-byte step, hit index 2 starts 96 bytes from the hit-section base.
@@ -116,18 +119,18 @@ IRStructKey* addField(IRBuilder& builder, IRStructType* type, IRType* fieldType,
     return key;
 }
 
-/// Adds one native attribute slot after the ray-data prefix. Its size and alignment must fit
-/// every procedural hit group that a trace with this payload can select.
-RayDataAllocation& getCarrier(
+/// Gets or creates the Metal ray_data type for this payload in the given schema. If a procedural
+/// hit group needs attribute storage, the slot must fit every eligible group's size and alignment.
+RayDataType& getRayDataType(
     IRModule* module,
     TraceProgramDescriptor& programDescriptor,
     IRType* payloadType)
 {
     IRBuilder builder(module);
     payloadType = getRayPayloadStorageType(builder, payloadType);
-    if (auto found = programDescriptor.carriers.tryGetValue(payloadType))
+    if (auto found = programDescriptor.rayDataTypesByPayload.tryGetValue(payloadType))
         return *found;
-    RayDataAllocation result;
+    RayDataType result;
     result.prefix = createRayDataPrefix(module, *programDescriptor.header, payloadType);
     builder.setInsertInto(module);
     result.type = builder.createStructType();
@@ -155,8 +158,8 @@ RayDataAllocation& getCarrier(
                 attributeTypes.getBuffer());
         result.attributesKey = addField(builder, result.type, slotType, "committedAttributes");
     }
-    programDescriptor.carriers.add(payloadType, result);
-    return *programDescriptor.carriers.tryGetValue(payloadType);
+    programDescriptor.rayDataTypesByPayload.add(payloadType, result);
+    return *programDescriptor.rayDataTypesByPayload.tryGetValue(payloadType);
 }
 
 /// Maps the closed source primitive family to the native geometry annotation. Attributes are
@@ -359,8 +362,8 @@ IRInst* loadResource(IRBuilder& builder, IRInst* descriptor, IRStructField* fiel
 }
 
 /// Expands the trace boundary, leaving traversal and the post-trace choice explicit for emission.
-/// The payload is copied into ray_data before traversal and back afterward; stages all reference
-/// that invocation's carrier rather than independent copies of the logical input object.
+/// Copies the user payload into this ray's ray_data before traversal and back to the caller
+/// after the selected hit or miss shader has run.
 void lowerTrace(
     IRModule* module,
     IRMetalTraceRay* trace,
@@ -368,7 +371,7 @@ void lowerTrace(
     const MetalRTAccelerationStructureResources& accelerationStructureResources)
 {
     auto payloadType = cast<IRPtrTypeBase>(trace->getPayload()->getDataType())->getValueType();
-    auto& carrier = getCarrier(module, programDescriptor, payloadType);
+    auto& rayDataType = getRayDataType(module, programDescriptor, payloadType);
     IRBuilder builder(module);
     builder.setInsertBefore(trace);
     auto load = [&](MetalRTDescriptorResource role)
@@ -390,18 +393,18 @@ void lowerTrace(
         builder,
         trace->getAccelerationStructure(),
         accelerationStructureResources.metadataField);
-    auto rayData = builder.emitVar(carrier.type);
+    auto rayData = builder.emitVar(rayDataType.type);
     builder.addNameHintDecoration(rayData, toSlice("rayData"));
-    auto prefix = builder.emitFieldAddress(rayData, carrier.prefixKey);
+    auto prefix = builder.emitFieldAddress(rayData, rayDataType.prefixKey);
     // An accepted procedural hit initializes its attribute slot before ClosestHit can read it.
-    builder.emitStore(prefix, builder.emitDefaultConstruct(carrier.prefix.type));
+    builder.emitStore(prefix, builder.emitDefaultConstruct(rayDataType.prefix.type));
     IRInst* payload = nullptr;
-    if (carrier.prefix.payloadKey)
+    if (rayDataType.prefix.payloadKey)
     {
-        payload = builder.emitFieldAddress(prefix, carrier.prefix.payloadKey);
+        payload = builder.emitFieldAddress(prefix, rayDataType.prefix.payloadKey);
         builder.emitStore(payload, builder.emitLoad(trace->getPayload()));
     }
-    auto header = builder.emitFieldAddress(prefix, carrier.prefix.headerKey);
+    auto header = builder.emitFieldAddress(prefix, rayDataType.prefix.headerKey);
     const auto& headerType = *programDescriptor.header;
     builder.emitStore(builder.emitFieldAddress(header, headerType.recordsKey), records);
     builder.emitStore(
@@ -445,10 +448,10 @@ void lowerTrace(
     auto erasedPointer = builder.getPtrType(builder.getVoidType(), AddressSpace::ThreadLocal);
     auto resourcePointer = builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal);
     auto customHitKind = builder.emitFieldAddress(header, headerType.customHitKindKey);
-    auto attributes = carrier.attributesKey
+    auto attributes = rayDataType.attributesKey
                           ? builder.emitBitCast(
                                 erasedPointer,
-                                builder.emitFieldAddress(rayData, carrier.attributesKey))
+                                builder.emitFieldAddress(rayData, rayDataType.attributesKey))
                           : builder.getNullPtrValue(erasedPointer);
     auto attributesOffset =
         builder.emitFieldAddress(header, headerType.committedAttributesOffsetKey);

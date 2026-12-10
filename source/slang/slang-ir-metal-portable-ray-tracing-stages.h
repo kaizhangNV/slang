@@ -41,8 +41,8 @@ InvocationContexts createInvocationContexts(IRModule* module);
 /// Builds the VFT signature accepting one pointer to the caller's per-thread context.
 IRFuncType* getInvocationFunctionSignature(IRBuilder& builder, IRStructType* contextType);
 
-/// Defines the schema-independent prefix supplied to every native candidate callback. The
-/// selected stage knows its Payload type; byte offsets describe the remaining traversal storage.
+/// Describes the compiler-generated header at the start of Metal ray_data. For example,
+/// the trace writes the records pointer here so the intersection callback can find its hit record.
 struct RayDataHeader
 {
     IRStructType* type = nullptr;
@@ -61,9 +61,9 @@ struct RayDataHeader
     IRStructKey* customHitKindKey = nullptr;
 };
 
-/// Describes the common header followed by one concrete Payload. Traversal may append committed
-/// attribute storage, but separately compiled callbacks need only this prefix and its byte offset.
-struct RayData
+/// Describes the part of Metal ray_data that a separately compiled intersection callback knows
+/// from its payload type alone. The header comes first, followed by the user payload if nonempty.
+struct RayDataPrefix
 {
     IRStructType* type = nullptr;
     IRStructKey* payloadKey = nullptr;
@@ -77,17 +77,20 @@ RayDataHeader createRayDataHeader(
     const MetalRTCandidateResources& candidateResources);
 
 /// Builds the header and Payload prefix without depending on a schema or attribute-type order.
-RayData createRayDataPrefix(IRModule* module, const RayDataHeader& header, IRType* payloadType);
+RayDataPrefix createRayDataPrefix(
+    IRModule* module,
+    const RayDataHeader& header,
+    IRType* payloadType);
 
 /// Uses canonical void as the physical payload key for every genuinely empty source type.
 /// Nominal source types remain unchanged; only their zero-byte transport representation is shared.
 IRType* getRayPayloadStorageType(IRBuilder& builder, IRType* payloadType);
 
 /// Supplies the source-typed payload reference for one reached accessor. Empty values have no
-/// carrier field, so their reference points to a local token removed by empty-type legalization.
+/// payload field, so their reference points to a local token removed by empty-type legalization.
 IRInst* getRayPayloadReference(
     IRBuilder& builder,
-    const RayData& carrier,
+    const RayDataPrefix& prefixType,
     IRInst* rayData,
     IRType* payloadType);
 
