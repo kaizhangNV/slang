@@ -119,8 +119,12 @@ IRStructKey* addField(IRBuilder& builder, IRStructType* type, IRType* fieldType,
     return key;
 }
 
-/// Gets or creates the Metal ray_data type for this payload in the given schema. If a procedural
-/// hit group needs attribute storage, the slot must fit every eligible group's size and alignment.
+/// Like a ray payload in D3D or SPIR-V, Metal ray_data carries the shader author's Payload.
+/// RayDataType describes that payload together with private metadata the compiler passes from
+/// the trace to Metal's intersection callback, such as the pointer used to find the hit record.
+/// If a procedural hit group reports attributes, a shared slot fits every eligible attribute
+/// type's size and alignment. Within one program descriptor, programDescriptor.payloadToRayDataMap
+/// caches one RayDataType per payload storage type, so traces using the same Payload reuse it.
 RayDataType& getRayDataType(
     IRModule* module,
     TraceProgramDescriptor& programDescriptor,
@@ -455,11 +459,15 @@ void lowerTrace(
                           : builder.getNullPtrValue(erasedPointer);
     auto attributesOffset =
         builder.emitFieldAddress(header, headerType.committedAttributesOffsetKey);
+    // The host binds one intersection function table (IFT) per ray type. The trace's SBT
+    // offset is its rayType, so a shadow ray with rayType == 1 selects tables[1].
     auto tables = load(MetalRTDescriptorResource::Tables);
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
         programDescriptor.sbtArgumentBuffer.iftEntry.handleField->getKey()));
+    // Each entry stores the IFT's GPU resource ID. Convert the loaded handle to the Metal
+    // table that intersect() uses to invoke candidate callbacks for this ray type.
     auto table = builder.emitIntrinsicInst(
         cast<IRDescriptorHandleType>(tableHandle->getDataType())->getResourceType(),
         kIROp_CastDescriptorHandleToResource,
