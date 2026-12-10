@@ -75,7 +75,7 @@ struct TraceProgramDescriptor : RefObject
     // Maps the user payload's IR storage type to the full Metal ray_data type for this schema.
     // Two traces with ColorPayload reuse the same type, but each ray has its own data.
     // Empty payload types share the void key because they need no payload field.
-    Dictionary<IRType*, RayDataType> rayDataTypesByPayload;
+    Dictionary<IRType*, RayDataType> payloadToRayDataMap;
 
     // Byte step between hit records, large enough for the largest hit entry including its header
     // and padding. With a 48-byte step, hit index 2 starts 96 bytes from the hit-section base.
@@ -128,7 +128,7 @@ RayDataType& getRayDataType(
 {
     IRBuilder builder(module);
     payloadType = getRayPayloadStorageType(builder, payloadType);
-    if (auto found = programDescriptor.rayDataTypesByPayload.tryGetValue(payloadType))
+    if (auto found = programDescriptor.payloadToRayDataMap.tryGetValue(payloadType))
         return *found;
     RayDataType result;
     result.prefix = createRayDataPrefix(module, *programDescriptor.header, payloadType);
@@ -158,8 +158,8 @@ RayDataType& getRayDataType(
                 attributeTypes.getBuffer());
         result.attributesKey = addField(builder, result.type, slotType, "committedAttributes");
     }
-    programDescriptor.rayDataTypesByPayload.add(payloadType, result);
-    return *programDescriptor.rayDataTypesByPayload.tryGetValue(payloadType);
+    programDescriptor.payloadToRayDataMap.add(payloadType, result);
+    return *programDescriptor.payloadToRayDataMap.tryGetValue(payloadType);
 }
 
 /// Maps the closed source primitive family to the native geometry annotation. Attributes are
