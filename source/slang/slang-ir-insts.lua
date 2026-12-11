@@ -126,13 +126,6 @@ local insts = {
 					hoistable = true,
 				},
 			},
-			{
-				-- Native Metal storage shared by procedural hit groups with different attribute types.
-				MetalHitAttributeStorageType = {
-					operands = { { "attributeTypes", "IRType", variadic = true } },
-					hoistable = true,
-				},
-			},
 			{ Conjunction = { struct_name = "ConjunctionType", hoistable = true } },
 			{
 				Attributed = {
@@ -1805,7 +1798,6 @@ local insts = {
                 { "customHitKindAddress" },
                 { "dispatchRaysIndex" },
                 { "dispatchRaysDimensions" },
-                { "committedAttributesOffsetAddress" },
 			},
 		},
 	},
@@ -1828,6 +1820,12 @@ local insts = {
 	},
 	-- Retained for reading older lowered modules. New ReportHit bodies use the prelude below.
 	{ metalRTCandidateDispatch = { min_operands = 4 } },
+	{
+		metalRTRequireHitAttributeCapacity = {
+			-- Metal computes the native sizeof, including padding, when compiling the emitted shader.
+			operands = { { "attributeType", "IRType" }, { "capacity", "IRIntLit" } },
+		},
+	},
 	{
 		metalRTCopyHitAttributes = {
 			-- Copy sizeof(attributeType) bytes between a native value and the ray's byte slot.
@@ -2585,6 +2583,17 @@ local insts = {
 					operands = { { "nameOperand", "IRIntLit" } },
 				},
 			},
+            {
+                MetalHitAttributeCapacityDecoration = {
+                    operands = { { "bytes", "IRIntLit" } },
+                },
+            },
+            {
+                -- The structural stage selected by -entry, including concrete generic arguments.
+                PortableRTStageProviderDecoration = {
+                    operands = { { "providerType", "IRType" } },
+                },
+            },
 			{
 				-- Decorates the IR struct type of a logical RT stage input, such as
 				-- ClosestHitInput<Context> or MissInput<Context>. These inputs have no

@@ -1,9 +1,41 @@
 #pragma once
 
 #include "core/slang-common.h"
+#include "core/slang-dictionary.h"
+#include "slang-profile.h"
 
 namespace Slang
 {
+
+class TargetProgram;
+struct IRType;
+struct IRInst;
+class DiagnosticSink;
+namespace PortableRT
+{
+struct Schema;
+struct SchemaStage;
+} // namespace PortableRT
+
+static constexpr UInt kMetalRTDefaultHitAttributeCapacity = 32;
+
+// Zero marks a selected provider shared by schemas with different capacities. Diagnose the
+// conflict only if a native callback for that provider is one of this compilation's entries.
+using MetalRTCallbackCapacities = Dictionary<KeyValuePair<IRType*, Stage>, UInt>;
+
+bool resolveMetalRTHitAttributeCapacity(
+    TargetProgram* target,
+    const PortableRT::Schema& schema,
+    IRInst* useSite,
+    DiagnosticSink* sink,
+    UInt& outCapacity);
+
+bool resolveMetalRTStageHitAttributeCapacity(
+    TargetProgram* target,
+    const MetalRTCallbackCapacities& callbackCapacities,
+    const PortableRT::SchemaStage& stage,
+    DiagnosticSink* sink,
+    UInt& outCapacity);
 
 /// Encodes the shared native tags inferred for one Metal descriptor. These internal bit values
 /// select the native tag names written by the Metal emitter.

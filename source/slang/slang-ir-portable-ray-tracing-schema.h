@@ -16,6 +16,7 @@ struct SchemaStage
     // Miss and callable lists supply this type. Hit-stage records belong to their group.
     IRType* recordType = nullptr;
     bool isPresent = false;
+    IRType* providerType = nullptr;
 
     // Only explicit entry-point selection populates executable information.
     IRFunc* invoke = nullptr;
@@ -26,6 +27,7 @@ struct SchemaStage
 /// function index; the host may put that function index in arbitrarily many runtime records.
 struct SchemaHitGroup
 {
+    IRType* groupType = nullptr;
     // These belong to the group's Context even when all three stages are No* placeholders.
     IRType* payloadType = nullptr;
     IRType* recordType = nullptr;

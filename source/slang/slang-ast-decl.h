@@ -453,6 +453,10 @@ class StructDecl : public AggTypeDecl
 {
     FIDDLE(...)
 
+    // The Metal callback ABI can depend on which specialization a schema selects, including
+    // generic arguments that only the stage methods use.
+    FIDDLE() bool isPortableRTNativeProvider = false;
+
     // We will use these auxiliary to help in synthesizing the member initialize constructor.
     Slang::HashSet<VarDeclBase*> m_membersVisibleInCtor;
 };

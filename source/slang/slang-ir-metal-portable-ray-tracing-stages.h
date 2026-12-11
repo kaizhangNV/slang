@@ -52,7 +52,6 @@ struct RayDataHeader
     IRStructKey* sbtOffsetKey = nullptr;
     IRStructKey* sbtStrideKey = nullptr;
     IRStructKey* hitRecordStrideKey = nullptr;
-    IRStructKey* committedAttributesOffsetKey = nullptr;
     IRStructKey* minDistanceKey = nullptr;
     IRStructKey* rayTimeKey = nullptr;
     IRStructKey* rayFlagsKey = nullptr;
@@ -61,14 +60,25 @@ struct RayDataHeader
     IRStructKey* customHitKindKey = nullptr;
 };
 
-/// Describes the part of Metal ray_data that a separately compiled intersection callback knows
-/// from its payload type alone. The header comes first, followed by the user payload if nonempty.
-struct RayDataPrefix
+/// The complete Metal [[payload]] type used by both trace and native intersection functions.
+/// Shader authors see only Payload. The header carries dispatch information and the byte array
+/// holds the winning procedural attributes, including when the other hit groups are triangles.
+struct RayDataType
 {
     IRStructType* type = nullptr;
-    IRStructKey* payloadKey = nullptr;
     IRStructKey* headerKey = nullptr;
-    const RayDataHeader* header = nullptr;
+    IRStructKey* payloadKey = nullptr;
+    IRStructKey* attributesKey = nullptr;
+};
+
+/// A schema supplies the byte capacity, and a trace or native callback supplies the user Payload.
+/// For example, two callbacks using float4 and 32 bytes must share the same complete IR type.
+struct RayDataTypes
+{
+    RayDataHeader header;
+    Dictionary<KeyValuePair<IRType*, UInt>, RayDataType> payloadToRayDataMap;
+
+    RayDataType get(IRModule* module, IRType* payloadType, UInt capacity);
 };
 
 /// Builds the fixed header shared by traversal and independently compiled native callbacks.
@@ -76,23 +86,8 @@ RayDataHeader createRayDataHeader(
     IRModule* module,
     const MetalRTCandidateResources& candidateResources);
 
-/// Builds the header and Payload prefix without depending on a schema or attribute-type order.
-RayDataPrefix createRayDataPrefix(
-    IRModule* module,
-    const RayDataHeader& header,
-    IRType* payloadType);
-
-/// Uses canonical void as the physical payload key for every genuinely empty source type.
-/// Nominal source types remain unchanged; only their zero-byte transport representation is shared.
-IRType* getRayPayloadStorageType(IRBuilder& builder, IRType* payloadType);
-
-/// Supplies the source-typed payload reference for one reached accessor. Empty values have no
-/// payload field, so their reference points to a local token removed by empty-type legalization.
-IRInst* getRayPayloadReference(
-    IRBuilder& builder,
-    const RayDataPrefix& prefixType,
-    IRInst* rayData,
-    IRType* payloadType);
+/// Checks the native Metal sizeof, which can include padding absent in the source layout.
+void requireHitAttributeCapacity(IRBuilder& builder, IRType* attributeType, UInt capacity);
 
 /// Builds a pointer to dataType from the thread void* passed through a Metal function table.
 /// Nonempty data keeps its existing address and storage. Void returns a typed null pointer;
@@ -166,7 +161,8 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     IRModule* module,
     TargetProgram* targetProgram,
     List<IRFunc*>& entryPoints,
-    const PortableRT::Metal::RayDataHeader& header,
+    const MetalRTCallbackCapacities& callbackCapacities,
+    PortableRT::Metal::RayDataTypes& rayDataTypes,
     const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,

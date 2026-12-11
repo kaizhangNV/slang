@@ -46,10 +46,10 @@ struct BoolIntersection : rt::IIntersectionShader
 
 // Each callback gives ReportHit the slot address. ReportHit completes the write itself.
 // METAL: intersection(bounding_box,{{.*}} UIntIntersection_intersection(
-// METAL: ->committedAttributes = (uchar ray_data*){{.*}}(&rayData_{{[0-9]+}}){{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL: ->committedAttributes = {{.*}}rayData_{{[0-9]+}}{{.*}}committedAttributes_{{[0-9]+}}{{.*}};
 // METAL-NOT: __builtin_memcpy
 // METAL: return
 // METAL: intersection(bounding_box,{{.*}} BoolIntersection_intersection(
-// METAL: ->committedAttributes = (uchar ray_data*){{.*}}(&rayData_{{[0-9]+}}){{.*}}->committedAttributesOffset_{{[0-9]+}};
+// METAL: ->committedAttributes = {{.*}}rayData_{{[0-9]+}}{{.*}}committedAttributes_{{[0-9]+}}{{.*}};
 // METAL-NOT: __builtin_memcpy
 // METAL: return

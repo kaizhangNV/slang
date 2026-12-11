@@ -145,15 +145,11 @@ void RayGeneration()
     output[1] = float4(shadow.visible);
 }
 
-// METAL: struct alignas(Attributes...) _SlangMetalHitAttributeStorage
-// METAL: { sizeof(Attributes)... };
-// METAL: uchar bytes[maxSize()];
-// METAL-NOT: visible]]
-// METAL-DAG: RadiancePayload{{.*}} payload_
-// METAL-DAG: ShadowPayload{{.*}} payload_
-// Radiance needs 20 bytes for WideAttributes and 16-byte alignment for float3. Shadow needs four bytes.
-// METAL-DAG: _SlangMetalHitAttributeStorage<RadianceAttributes_{{[0-9]+}}, WideAttributes_{{[0-9]+}}> committedAttributes_
-// METAL-DAG: ShadowAttributes_{{[0-9]+}} committedAttributes_
+// Each ray type carries its user payload followed by the default attribute slot.
+// METAL: RadiancePayload_{{[0-9]+}} payload_
+// METAL-NEXT: array<uchar, 32U> committedAttributes_
+// METAL: ShadowPayload_{{[0-9]+}} payload_
+// METAL-NEXT: array<uchar, 32U> committedAttributes_
 // METAL-NOT: intersection(bounding_box,
 // METAL-NOT: visible]]
 // METAL-NOT: metalTraceRay

@@ -1364,6 +1364,13 @@ class NodeArraySizeAttribute : public Attribute
 };
 
 FIDDLE()
+class MetalHitAttributeCapacityAttribute : public Attribute
+{
+    FIDDLE(...)
+    FIDDLE() int32_t bytes;
+};
+
+FIDDLE()
 class MaxVertexCountAttribute : public Attribute
 {
     FIDDLE(...)

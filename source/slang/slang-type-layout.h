@@ -1189,6 +1189,7 @@ public:
     /// bindings computed before code generation. Vulkan's ShaderRecord storage needs no descriptor
     /// binding for ordinary data; D3D additionally assigns a constant-buffer register.
     RefPtr<VarLayout> portableRTRecordLayout;
+    Type* portableRTProviderType = nullptr;
 
     enum Flag : unsigned
     {

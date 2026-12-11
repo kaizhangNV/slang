@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=METAL): -experimental-feature -entry RayGeneration -stage raygeneration -target metal -profile metallib_2_4 -validate-ir
 //TEST:SIMPLE(filecheck=ANYHIT): -experimental-feature -entry AnyHit<EmptyPayloadA> -stage anyhit -target metal -profile metallib_2_4 -validate-ir
 //TEST:SIMPLE(filecheck=INTERSECTION): -experimental-feature -entry Intersection<void> -stage intersection -target metal -profile metallib_2_4 -validate-ir
+//TEST:SIMPLE(filecheck=OVERRIDE): -experimental-feature -entry RayGeneration -stage raygeneration -target metal -profile metallib_2_4 -validate-ir -DTEST_GROUP_OVERRIDE
 
 import slang.raytracing.portable;
 
@@ -59,6 +60,11 @@ struct AnyHit<PayloadType> : rt::IAnyHitShader
     }
 }
 
+#ifdef TEST_GROUP_OVERRIDE
+// Each specialization of this generic group contributes the same capacity to the schema.
+[__MetalHitAttributeCapacity(64)]
+// OVERRIDE: array<uchar, 64U> committedAttributes_
+#endif
 struct Group<PayloadType> : rt::IHitGroup
 {
     typealias Context = HitContext<PayloadType>;
@@ -98,13 +104,21 @@ void RayGeneration()
     tracer.trace(ray, scene, program, payloadB);
 }
 
-// All empty payload types share one prefix and one allocation with native committed attributes.
+// Empty payloads need just the header and the same 32-byte attribute slot at both entries.
 // METAL: struct PortableRTRayData_{{[0-9]+}}
-// METAL: struct PortableRTRayDataAllocation_{{[0-9]+}}
-// METAL: Attributes_{{[0-9]+}} committedAttributes
+// METAL-NEXT: {
+// METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+// METAL-NEXT: array<uchar, 32U> committedAttributes_
+// METAL-NEXT: };
 // METAL-NOT: struct PortableRTRayData_
 
 // ANYHIT: visible]]
 // ANYHIT-NOT: metalRTIgnoreHit
+// INTERSECTION: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
+// INTERSECTION-NEXT: {
+// INTERSECTION-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+// INTERSECTION-NEXT: array<uchar, 32U> committedAttributes_
+// INTERSECTION-NEXT: };
 // INTERSECTION: intersection(bounding_box,
+// INTERSECTION-SAME: ray_data [[RAY_DATA]]&
 // INTERSECTION-NOT: metalRTReportHit

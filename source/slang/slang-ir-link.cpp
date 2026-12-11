@@ -572,6 +572,7 @@ static void cloneExtraDecorationsFromInst(
         case kIROp_IntrinsicOpDecoration:
         case kIROp_NonCopyableTypeDecoration:
         case kIROp_DynamicDispatchWitnessDecoration:
+        case kIROp_PortableRTStageProviderDecoration:
         case kIROp_Shader64BitIndexingDecoration:
             if (!clonedInst->findDecorationImpl(decoration->getOp()))
             {

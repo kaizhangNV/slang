@@ -140,7 +140,6 @@ protected:
     static const char* kMetalBuiltinPreludeSimdgroupMatrixOps;
     static const char* kMetalBuiltinPreludeLogging;
     static const char* kMetalBuiltinPreludeReportHit;
-    static const char* kMetalBuiltinPreludeHitAttributeStorage;
 };
 
 } // namespace Slang

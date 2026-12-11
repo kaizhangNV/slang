@@ -12666,6 +12666,14 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
 
         maybeAddDebugLocationDecoration(context, irAggType);
 
+        // Hit<1> and Hit<2> may have identical (empty) struct bodies and different native
+        // callback capacities. Keep their nominal identities distinct during specialization.
+        if (auto provider = as<StructDecl>(decl); provider && provider->isPortableRTNativeProvider)
+            for (auto scope = irAggType->getParent(); scope; scope = scope->getParent())
+                if (auto generic = as<IRGeneric>(scope))
+                    for (auto param : generic->getParams())
+                        subBuilder->addDependsOnDecoration(irAggType, param);
+
         auto finalFinishedVal = finishOuterGenerics(subBuilder, irAggType, outerGeneric);
 
         // We add the decl now such that if there are Ptr or other references
@@ -12765,6 +12773,11 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
         {
             if (as<NonCopyableTypeAttribute>(modifier))
                 subBuilder->addNonCopyableTypeDecoration(irAggType);
+            else if (auto capacity = as<MetalHitAttributeCapacityAttribute>(modifier))
+                subBuilder->addDecoration(
+                    irAggType,
+                    kIROp_MetalHitAttributeCapacityDecoration,
+                    subBuilder->getIntValue(subBuilder->getIntType(), capacity->bytes));
             else if (as<AutoDiffBuiltinAttribute>(modifier))
                 subBuilder->addAutoDiffBuiltinDecoration(irAggType);
         }
@@ -16657,6 +16670,11 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
             }
         }
 
+        if (auto provider = entryPointLayout->portableRTProviderType)
+            builder->addDecoration(
+                irFunc,
+                kIROp_PortableRTStageProviderDecoration,
+                lowerType(context, provider));
         auto irEntryPointLayout = lowerEntryPointLayout(context, entryPointLayout);
 
         builder->addLayoutDecoration(irFunc, irEntryPointLayout);

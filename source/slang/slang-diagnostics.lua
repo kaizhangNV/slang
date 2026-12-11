@@ -4717,6 +4717,26 @@ err(
     span { loc = "location", message = "use a supported fixed count and hit-record layout" }
 )
 
+err(
+    "metal-hit-attribute-capacity-range",
+    38116,
+    "Metal hit attribute capacity must be between 32 and 2147483647 bytes",
+    span { loc = "location", message = "specify the inline capacity in bytes" }
+)
+
+err(
+    "metal-hit-group-capacity-mismatch",
+    38117,
+    "every hit group in a Metal ray-tracing schema must declare the same [__MetalHitAttributeCapacity] when any group declares it",
+    span { loc = "location", message = "include triangle groups and use one byte capacity throughout the schema" }
+)
+
+err(
+    "metal-stage-capacity-mismatch",
+    38118,
+    "Metal hit attribute capacity does not match the schema",
+    span { loc = "location", message = "compile a separate callback for each capacity and match -metal-hit-attribute-capacity to the hit group's declaration" }
+)
 
 err(
     "specialization-parameter-of-name-not-specialized",

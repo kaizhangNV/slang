@@ -301,6 +301,7 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
             }
             break;
         case CompilerOptionName::BindlessSpaceIndex:
+        case CompilerOptionName::MetalHitAttributeCapacity:
         case CompilerOptionName::SPIRVResourceHeapStride:
         case CompilerOptionName::SPIRVSamplerHeapStride:
             for (auto v : option.value)

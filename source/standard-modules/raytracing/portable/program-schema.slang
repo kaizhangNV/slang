@@ -7,6 +7,15 @@ namespace rt
 ///
 /// The group describes executable code and its shared context, not a physical SBT record. A host
 /// may place the same group in any number of records and provide different `Context.Record` values.
+///
+/// Metal reserves 32 bytes per ray for the attributes of the accepted procedural hit. Different
+/// groups may report different types. Each type's native Metal representation must fit in the
+/// slot. For example, a group that reports 48 bytes can use `[__MetalHitAttributeCapacity(64)]`.
+/// Apply the same capacity to every hit group in that schema, including triangle groups. This
+/// gives all native intersection callbacks the same ray-data layout for a given user payload.
+/// When compiling a native callback separately, pass `-metal-hit-attribute-capacity 64` as well.
+/// The annotation and option are temporary until the compiler can specialize callbacks with the
+/// entire schema.
 public interface IHitGroup
 {
     /// Defines the payload, primitive, and shader-record types shared by the hit stages.

@@ -715,6 +715,11 @@ void initCommandOptions(CommandOptions& options)
          "is not supported for container outputs, and is valid only when exactly one compiled "
          "artifact carries coverage metadata. The path must not overlap any emitted artifact "
          "path."},
+        {OptionKind::MetalHitAttributeCapacity,
+         "-metal-hit-attribute-capacity",
+         "-metal-hit-attribute-capacity <bytes>",
+         "Inline procedural hit attribute capacity for independently compiled Metal ray-tracing "
+         "callbacks (default 32 bytes). Match the schema's [__MetalHitAttributeCapacity]."},
         {OptionKind::TraceCoverageCounterByteWidth,
          "-trace-coverage-counter-width",
          "-trace-coverage-counter-width <bits>",
@@ -3959,6 +3964,19 @@ SlangResult OptionsParser::_parse(int argc, char const* const* argv)
                 CommandLineArg outputPath;
                 SLANG_RETURN_ON_FAIL(m_reader.expectArg(outputPath));
                 linkage->m_optionSet.set(OptionKind::CoverageManifestOutput, outputPath.value);
+                break;
+            }
+        case OptionKind::MetalHitAttributeCapacity:
+            {
+                Int bytes;
+                SLANG_RETURN_ON_FAIL(_expectInt(arg, bytes));
+                if (bytes < 32 || bytes > INT32_MAX)
+                {
+                    m_sink->diagnose(
+                        Diagnostics::MetalHitAttributeCapacityRange{.location = arg.loc});
+                    return SLANG_FAIL;
+                }
+                linkage->m_optionSet.set(optionKind, int(bytes));
                 break;
             }
         case OptionKind::TraceCoverageCounterByteWidth:

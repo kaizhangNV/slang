@@ -44,7 +44,6 @@ RayDataHeader createRayDataHeader(
     result.sbtOffsetKey = addField(uintType, "sbtOffset");
     result.sbtStrideKey = addField(uintType, "sbtStride");
     result.hitRecordStrideKey = addField(uintType, "hitRecordStride");
-    result.committedAttributesOffsetKey = addField(uintType, "committedAttributesOffset");
     result.minDistanceKey = addField(builder.getFloatType(), "minDistance");
     result.rayTimeKey = addField(builder.getFloatType(), "time");
     result.rayFlagsKey = addField(uintType, "rayFlags");
@@ -55,32 +54,47 @@ RayDataHeader createRayDataHeader(
     return result;
 }
 
-RayDataPrefix createRayDataPrefix(
-    IRModule* module,
-    const RayDataHeader& header,
-    IRType* payloadType)
+RayDataType RayDataTypes::get(IRModule* module, IRType* payloadType, UInt capacity)
 {
     IRBuilder builder(module);
+    if (isEmptyType(payloadType))
+        payloadType = builder.getVoidType();
+    KeyValuePair<IRType*, UInt> key(payloadType, capacity);
+    if (auto existing = payloadToRayDataMap.tryGetValue(key))
+        return *existing;
+
     builder.setInsertInto(module);
-    RayDataPrefix result;
+    RayDataType result;
     result.type = builder.createStructType();
     builder.addNameHintDecoration(result.type, toSlice("PortableRTRayData"));
-    result.header = &header;
-    result.headerKey = builder.createStructKey();
-    builder.addNameHintDecoration(result.headerKey, toSlice("header"));
-    builder.createStructField(result.type, result.headerKey, header.type);
-    if (!isEmptyType(payloadType))
+    auto addField = [&](IRType* type, const char* name)
     {
-        result.payloadKey = builder.createStructKey();
-        builder.addNameHintDecoration(result.payloadKey, toSlice("payload"));
-        builder.createStructField(result.type, result.payloadKey, payloadType);
-    }
+        auto fieldKey = builder.createStructKey();
+        builder.addNameHintDecoration(fieldKey, UnownedTerminatedStringSlice(name));
+        builder.createStructField(result.type, fieldKey, type);
+        return fieldKey;
+    };
+    result.headerKey = addField(header.type, "header");
+    if (!as<IRVoidType>(payloadType))
+        result.payloadKey = addField(payloadType, "payload");
+    auto size = builder.getIntValue(builder.getUIntType(), capacity);
+    result.attributesKey =
+        addField(builder.getArrayType(builder.getUInt8Type(), size), "committedAttributes");
+    payloadToRayDataMap.add(key, result);
     return result;
 }
 
-IRType* getRayPayloadStorageType(IRBuilder& builder, IRType* payloadType)
+void requireHitAttributeCapacity(IRBuilder& builder, IRType* attributeType, UInt capacity)
 {
-    return isEmptyType(payloadType) ? builder.getVoidType() : payloadType;
+    if (!isEmptyType(attributeType))
+    {
+        IRInst* args[] = {attributeType, builder.getIntValue(builder.getUIntType(), capacity)};
+        builder.emitIntrinsicInst(
+            builder.getVoidType(),
+            kIROp_MetalRTRequireHitAttributeCapacity,
+            2,
+            args);
+    }
 }
 
 /// Builds an IR pointer to stage data using the concrete type expected by the selected shader.
@@ -141,19 +155,6 @@ void emitCopyHitAttributes(IRBuilder& builder, IRInst* dst, IRInst* src, IRType*
         kIROp_MetalRTCopyHitAttributes,
         SLANG_COUNT_OF(operands),
         operands);
-}
-
-IRInst* getRayPayloadReference(
-    IRBuilder& builder,
-    const RayDataPrefix& prefixType,
-    IRInst* rayData,
-    IRType* payloadType)
-{
-    if (prefixType.payloadKey)
-        return builder.emitFieldAddress(rayData, prefixType.payloadKey);
-
-    SLANG_RELEASE_ASSERT(isEmptyType(payloadType));
-    return recoverStageDataPointer(builder, nullptr, payloadType);
 }
 
 namespace
@@ -823,7 +824,8 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     IRModule* module,
     TargetProgram* targetProgram,
     List<IRFunc*>& entryPoints,
-    const PortableRT::Metal::RayDataHeader& header,
+    const MetalRTCallbackCapacities& callbackCapacities,
+    PortableRT::Metal::RayDataTypes& rayDataTypes,
     const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,
@@ -885,9 +887,10 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
         {
             root = createSelectedCandidateAdapter(
                 module,
-                targetProgram->getTargetReq(),
+                targetProgram,
                 stage,
-                header,
+                callbackCapacities,
+                rayDataTypes,
                 candidateResources,
                 symbolName,
                 requiresResultTypeLowering,

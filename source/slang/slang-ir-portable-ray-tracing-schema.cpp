@@ -57,6 +57,7 @@ static SchemaStage _readStageSelection(IRInst* type, Stage stage)
 {
     SchemaStage result;
     result.stage = stage;
+    result.providerType = cast<IRType>(type);
     result.isPresent = !_isPlaceholder(cast<IRType>(type), stage);
     return result;
 }
@@ -98,6 +99,7 @@ void readSchemaContract(IRTraceProgramDescriptorType* descriptorType, Schema& ou
     for (UInt i = 0; i < entryTypes->getOperandCount(); ++i)
     {
         SchemaHitGroup group;
+        group.groupType = cast<IRType>(entryTypes->getOperand(i));
         group.payloadType = cast<IRType>(payloadTypes->getOperand(i));
         group.recordType = cast<IRType>(recordTypes->getOperand(i));
         group.primitiveType = cast<IRType>(primitiveTypes->getOperand(i));

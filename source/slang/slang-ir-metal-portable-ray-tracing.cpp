@@ -19,18 +19,6 @@ namespace
 using namespace PortableRT;
 using namespace PortableRT::Metal;
 
-/// Describes the Metal ray_data type that a trace passes to its intersection callbacks.
-/// Shader code sees its declared payload through input.payload. The compiler adds a private
-/// header alongside it, for example to tell a callback where to find the ray's hit record.
-/// For procedural hits, the header also gives the byte offset of the optional attribute slot.
-struct RayDataType
-{
-    RayDataPrefix prefix;
-    IRStructType* type = nullptr;
-    IRStructKey* prefixKey = nullptr;
-    IRStructKey* attributesKey = nullptr;
-};
-
 /// Compiler-side description of one fixed TraceProgramDescriptor specialization. Lowering
 /// uses it to generate the Metal argument-buffer type and the code that reads it.
 /// The host supplies six eight-byte fields in that buffer: tables, miss/closest-hit/callable
@@ -67,15 +55,9 @@ struct TraceProgramDescriptor : RefObject
     // assume_geometry_type(triangle) to specialize traversal. Triangles plus boxes leave Unknown.
     MetalRTGeometryKind geometry = MetalRTGeometryKind::Unknown;
 
-    // Shared IR type and field keys for the header carried with each ray. Trace code and
-    // callbacks use the same keys. For example, trace stores the records pointer that an
-    // intersection callback later reads to find its hit record.
-    const RayDataHeader* header = nullptr;
-
-    // Maps the user payload's IR storage type to the full Metal ray_data type for this schema.
-    // Two traces with ColorPayload reuse the same type, but each ray has its own data.
-    // Empty payload types share the void key because they need no payload field.
-    Dictionary<IRType*, RayDataType> payloadToRayDataMap;
+    // Every native callback uses this many inline attribute bytes, even a triangle AnyHit.
+    // A schema-wide capacity keeps its complete per-ray layout consistent across compilations.
+    UInt hitAttributeCapacity = kMetalRTDefaultHitAttributeCapacity;
 
     // Byte step between hit records, large enough for the largest hit entry including its header
     // and padding. With a 48-byte step, hit index 2 starts 96 bytes from the hit-section base.
@@ -109,62 +91,6 @@ struct TraceProgramDescriptor : RefObject
     // group with an any-hit filter needs intersect() to receive the callback table and ray data.
     bool hasCandidatesHit = false;
 };
-
-/// Creates a field once and returns its canonical key for all subsequent loads and stores.
-IRStructKey* addField(IRBuilder& builder, IRStructType* type, IRType* fieldType, const char* name)
-{
-    auto key = builder.createStructKey();
-    builder.addNameHintDecoration(key, UnownedTerminatedStringSlice(name));
-    builder.createStructField(type, key, fieldType);
-    return key;
-}
-
-/// Like a ray payload in D3D or SPIR-V, Metal ray_data carries the shader author's Payload.
-/// RayDataType describes that payload together with private metadata the compiler passes from
-/// the trace to Metal's intersection callback, such as the pointer used to find the hit record.
-/// If a procedural hit group reports attributes, a shared slot fits every eligible attribute
-/// type's size and alignment. Within one program descriptor, programDescriptor.payloadToRayDataMap
-/// caches one RayDataType per payload storage type, so traces using the same Payload reuse it.
-RayDataType& getRayDataType(
-    IRModule* module,
-    TraceProgramDescriptor& programDescriptor,
-    IRType* payloadType)
-{
-    IRBuilder builder(module);
-    payloadType = getRayPayloadStorageType(builder, payloadType);
-    if (auto found = programDescriptor.payloadToRayDataMap.tryGetValue(payloadType))
-        return *found;
-    RayDataType result;
-    result.prefix = createRayDataPrefix(module, *programDescriptor.header, payloadType);
-    builder.setInsertInto(module);
-    result.type = builder.createStructType();
-    builder.addNameHintDecoration(result.type, toSlice("PortableRTRayDataAllocation"));
-    result.prefixKey = addField(builder, result.type, result.prefix.type, "prefix");
-    List<IRInst*> attributeTypes;
-    for (const auto& group : programDescriptor.schema.hitGroups)
-    {
-        if (getRayPayloadStorageType(builder, group.payloadType) != payloadType ||
-            getBuiltinRole(group.primitiveType) !=
-                KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive ||
-            isEmptyType(group.attributesType))
-            continue;
-        if (!attributeTypes.contains(group.attributesType))
-            attributeTypes.add(group.attributesType);
-    }
-    const auto typeCount = UInt(attributeTypes.getCount());
-    if (typeCount)
-    {
-        auto slotType = cast<IRType>(attributeTypes[0]);
-        if (typeCount > 1)
-            slotType = builder.getType(
-                kIROp_MetalHitAttributeStorageType,
-                typeCount,
-                attributeTypes.getBuffer());
-        result.attributesKey = addField(builder, result.type, slotType, "committedAttributes");
-    }
-    programDescriptor.payloadToRayDataMap.add(payloadType, result);
-    return *programDescriptor.payloadToRayDataMap.tryGetValue(payloadType);
-}
 
 /// Maps the closed source primitive family to the native geometry annotation. Attributes are
 /// deliberately not used for this classification: a custom primitive may use any attribute type.
@@ -237,20 +163,26 @@ bool getRecordStride(
 /// setting or Record layout is diagnosed at useSite and returns nullptr.
 RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     IRModule* module,
-    TargetRequest* target,
+    TargetProgram* targetProgram,
     IRTraceProgramDescriptorType* type,
-    const RayDataHeader& header,
     IRInst* useSite,
     DiagnosticSink* sink)
 {
     RefPtr<TraceProgramDescriptor> result = new TraceProgramDescriptor();
     auto& programDescriptor = *result;
     programDescriptor.sourceType = type;
-    programDescriptor.header = &header;
+    auto target = targetProgram->getTargetReq();
     // Read the declared acceleration-structure type, each hit group's Payload,
     // Record, Primitive and Attributes, and the ordered miss/callable Record lists. The hit
     // groups also say whether closest-hit, any-hit and intersection shaders are present.
     readSchemaContract(type, programDescriptor.schema);
+    if (!resolveMetalRTHitAttributeCapacity(
+            targetProgram,
+            programDescriptor.schema,
+            useSite,
+            sink,
+            programDescriptor.hitAttributeCapacity))
+        return nullptr;
 
     // Translate the declared acceleration-structure topology and motion mode into Metal options
     // such as instancing and primitive_motion, plus a native traversal-depth limit. Check that
@@ -371,13 +303,24 @@ IRInst* loadResource(IRBuilder& builder, IRInst* descriptor, IRStructField* fiel
 void lowerTrace(
     IRModule* module,
     IRMetalTraceRay* trace,
+    RayDataTypes& rayDataTypes,
     TraceProgramDescriptor& programDescriptor,
     const MetalRTAccelerationStructureResources& accelerationStructureResources)
 {
     auto payloadType = cast<IRPtrTypeBase>(trace->getPayload()->getDataType())->getValueType();
-    auto& rayDataType = getRayDataType(module, programDescriptor, payloadType);
+    auto rayDataType =
+        rayDataTypes.get(module, payloadType, programDescriptor.hitAttributeCapacity);
     IRBuilder builder(module);
     builder.setInsertBefore(trace);
+    for (const auto& group : programDescriptor.schema.hitGroups)
+    {
+        if (getBuiltinRole(group.primitiveType) ==
+            KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive)
+            requireHitAttributeCapacity(
+                builder,
+                group.attributesType,
+                programDescriptor.hitAttributeCapacity);
+    }
     auto load = [&](MetalRTDescriptorResource role)
     {
         return loadResource(
@@ -399,17 +342,16 @@ void lowerTrace(
         accelerationStructureResources.metadataField);
     auto rayData = builder.emitVar(rayDataType.type);
     builder.addNameHintDecoration(rayData, toSlice("rayData"));
-    auto prefix = builder.emitFieldAddress(rayData, rayDataType.prefixKey);
-    // An accepted procedural hit initializes its attribute slot before ClosestHit can read it.
-    builder.emitStore(prefix, builder.emitDefaultConstruct(rayDataType.prefix.type));
     IRInst* payload = nullptr;
-    if (rayDataType.prefix.payloadKey)
+    if (rayDataType.payloadKey)
     {
-        payload = builder.emitFieldAddress(prefix, rayDataType.prefix.payloadKey);
+        payload = builder.emitFieldAddress(rayData, rayDataType.payloadKey);
         builder.emitStore(payload, builder.emitLoad(trace->getPayload()));
     }
-    auto header = builder.emitFieldAddress(prefix, rayDataType.prefix.headerKey);
-    const auto& headerType = *programDescriptor.header;
+    auto header = builder.emitFieldAddress(rayData, rayDataType.headerKey);
+    const auto& headerType = rayDataTypes.header;
+    // A procedural callback writes the attribute bytes only when a hit is accepted.
+    builder.emitStore(header, builder.emitDefaultConstruct(headerType.type));
     builder.emitStore(builder.emitFieldAddress(header, headerType.recordsKey), records);
     builder.emitStore(
         builder.emitFieldAddress(header, headerType.instanceContributionMetadataKey),
@@ -452,13 +394,9 @@ void lowerTrace(
     auto erasedPointer = builder.getPtrType(builder.getVoidType(), AddressSpace::ThreadLocal);
     auto resourcePointer = builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal);
     auto customHitKind = builder.emitFieldAddress(header, headerType.customHitKindKey);
-    auto attributes = rayDataType.attributesKey
-                          ? builder.emitBitCast(
-                                erasedPointer,
-                                builder.emitFieldAddress(rayData, rayDataType.attributesKey))
-                          : builder.getNullPtrValue(erasedPointer);
-    auto attributesOffset =
-        builder.emitFieldAddress(header, headerType.committedAttributesOffsetKey);
+    auto attributes = builder.emitBitCast(
+        erasedPointer,
+        builder.emitFieldAddress(rayData, rayDataType.attributesKey));
     // The host binds one intersection function table (IFT) per ray type. The trace's SBT
     // offset is its rayType, so a shadow ray with rayType == 1 selects tables[1].
     auto tables = load(MetalRTDescriptorResource::Tables);
@@ -513,7 +451,6 @@ void lowerTrace(
         customHitKind,
         index,
         dimensions,
-        attributesOffset,
     };
     builder.emitIntrinsicInst(
         builder.getVoidType(),
@@ -687,17 +624,55 @@ void lowerMetalPortableRayTracing(
 {
     // 1. Build wrappers for the selected stages while their source input types still describe
     // the portable contract. The AS argument-buffer conversion below replaces those types.
-    // Do this before collecting dispatches because candidate wrappers can clone shader bodies.
     IRBuilder builder(module);
     auto candidateResources =
         createMetalRTCandidateResources(module, getAnyHitFunctionSignature(builder));
-    auto header = createRayDataHeader(module, candidateResources);
+    RayDataTypes rayDataTypes;
+    rayDataTypes.header = createRayDataHeader(module, candidateResources);
     auto invocationContexts = createInvocationContexts(module);
+    // In a combined compilation only a schema used by trace can supply the native callback's
+    // capacity. An independently compiled stage may retain other descriptors as host bindings.
+    List<IRMetalTraceRay*> traces;
+    List<IRMetalRTCallShader*> calls;
+    collectDispatches(module->getModuleInst(), traces, calls);
+    MetalRTCallbackCapacities callbackCapacities;
+    Dictionary<IRTraceProgramDescriptorType*, RefPtr<TraceProgramDescriptor>> programDescriptors;
+    auto discover = [&](IRTraceProgramDescriptorType* type, IRInst* useSite)
+    {
+        if (programDescriptors.containsKey(type))
+            return;
+        auto descriptor = createTraceProgramDescriptor(module, targetProgram, type, useSite, sink);
+        programDescriptors.add(type, descriptor);
+        if (!descriptor || !as<IRMetalTraceRay>(useSite))
+            return;
+        for (const auto& group : descriptor->schema.hitGroups)
+        {
+            const auto& provider =
+                getGeometry(group.primitiveType) == MetalRTGeometryKind::BoundingBox
+                    ? group.intersection
+                    : group.anyHit;
+            if (!provider.isPresent)
+                continue;
+            KeyValuePair<IRType*, Stage> key{provider.providerType, provider.stage};
+            if (auto capacity = callbackCapacities.tryGetValue(key))
+            {
+                if (*capacity != descriptor->hitAttributeCapacity)
+                    *capacity = 0;
+            }
+            else
+                callbackCapacities.add(key, descriptor->hitAttributeCapacity);
+        }
+    };
+    for (auto trace : traces)
+        discover(cast<IRTraceProgramDescriptorType>(trace->getDescriptor()->getDataType()), trace);
+    if (sink->getErrorCount())
+        return;
     auto adapters = createMetalStageAdapters(
         module,
         targetProgram,
         entryPoints,
-        header,
+        callbackCapacities,
+        rayDataTypes,
         candidateResources,
         invocationContexts,
         requiresResultTypeLowering,
@@ -706,9 +681,9 @@ void lowerMetalPortableRayTracing(
         return;
 
     // Metal launches ray generation as a compute kernel, even when it does not trace any rays.
-    List<IRMetalTraceRay*> traces;
-    List<IRMetalRTCallShader*> calls;
-    // Collect TraceRay and CallShader instructions.
+    // The adapters can clone bodies. Recollect the instructions before replacing them.
+    traces.clear();
+    calls.clear();
     collectDispatches(module->getModuleInst(), traces, calls);
 
     for (auto entry : entryPoints)
@@ -725,21 +700,6 @@ void lowerMetalPortableRayTracing(
     // Read the acceleration-structure type, plus the lists' concrete types, including
     // Payload, Record, Primitive and Attributes. Compute record strides and stage signatures,
     // then choose Metal acceleration-structure types and create descriptor table types.
-    Dictionary<IRTraceProgramDescriptorType*, RefPtr<TraceProgramDescriptor>> programDescriptors;
-    Dictionary<IRType*, IRFunc*> instanceContributions;
-    auto discover = [&](IRTraceProgramDescriptorType* descriptorType, IRInst* useSite)
-    {
-        if (!programDescriptors.containsKey(descriptorType))
-            programDescriptors.add(
-                descriptorType,
-                createTraceProgramDescriptor(
-                    module,
-                    targetProgram->getTargetReq(),
-                    descriptorType,
-                    header,
-                    useSite,
-                    sink));
-    };
     // A separately compiled provider retains the complete component resource layout, even if
     // it never traces a ray. For example, a Miss shader that only reads `background` still has
     // the same `TraceProgramDescriptor<Schema> descriptor` global as ray generation. Physicalize
@@ -753,17 +713,12 @@ void lowerMetalPortableRayTracing(
             descriptorTypes.add(descriptorType);
     for (auto descriptorType : descriptorTypes)
         discover(descriptorType, descriptorType);
-    for (auto trace : traces)
-    {
-        auto descriptorType =
-            cast<IRTraceProgramDescriptorType>(trace->getDescriptor()->getDataType());
-        discover(descriptorType, trace);
-    }
     for (auto call : calls)
         discover(cast<IRTraceProgramDescriptorType>(call->getDescriptor()->getDataType()), call);
     for (auto& pair : programDescriptors)
         if (!pair.second)
             return;
+    Dictionary<IRType*, IRFunc*> instanceContributions;
     List<MetalRTAccelerationStructureResources> accelerationStructureResources;
     if (!lowerAccelerateStructures(module, sink, accelerationStructureResources))
         return;
@@ -791,7 +746,12 @@ void lowerMetalPortableRayTracing(
         auto type = cast<IRTraceProgramDescriptorType>(trace->getDescriptor()->getDataType());
         auto resource =
             resourcesByAccelerationType.getValue(trace->getAccelerationStructure()->getDataType());
-        lowerTrace(module, trace, *programDescriptors.tryGetValue(type)->Ptr(), *resource);
+        lowerTrace(
+            module,
+            trace,
+            rayDataTypes,
+            *programDescriptors.tryGetValue(type)->Ptr(),
+            *resource);
     }
     for (auto call : calls)
     {

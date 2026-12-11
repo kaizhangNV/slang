@@ -1060,6 +1060,7 @@ DeclRef<FuncDecl> findEntryPointByName(
 void initializeEntryPoint(EntryPoint* entryPoint, Name* entryPointName, Type* stageType)
 {
     SLANG_ASSERT(entryPoint->isStructuralRayTracingEntryPoint());
+    entryPoint->portableRTProviderType = stageType;
     entryPoint->setNameOverride(entryPointName);
     auto sourceTypeName = getSourceTypeName(entryPoint->getLinkage()->getASTBuilder(), stageType);
     entryPoint->setEntryPointNameOverride(
@@ -1087,6 +1088,16 @@ void checkStageRestrictions(
         return;
 
     _checkStageImplementationType(visitor, witnessTable->witnessedType, conformanceLoc);
+    if (stageKind == Stage::AnyHit || stageKind == Stage::Intersection)
+    {
+        if (auto provider = isDeclRefTypeOf<StructDecl>(witnessTable->witnessedType))
+        {
+            auto role = _getBuiltin(provider.getDecl());
+            if (role != KnownBuiltinDeclName::RayTracingNoAnyHit &&
+                role != KnownBuiltinDeclName::RayTracingNoIntersection)
+                provider.getDecl()->isPortableRTNativeProvider = true;
+        }
+    }
 }
 
 void diagnoseDuplicateSchemaEntries(

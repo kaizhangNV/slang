@@ -747,22 +747,6 @@ void MetalSourceEmitter::emitMetalRTTraceDispatch(IRMetalRTTraceDispatch* trace)
     auto maxLevels = IRIntegerValue(getIntVal(trace->getMaxLevels()));
     m_writer->emit("{\n");
     m_writer->indent();
-    // The actual allocation includes schema-sized attribute storage after the common prefix.
-    // Let the Metal compiler compute that field's offset, including its native payload padding.
-    m_writer->emit("*(");
-    emitOperand(trace->getCommittedAttributesOffsetAddress(), getInfo(EmitOp::General));
-    m_writer->emit(") = ");
-    if (as<IRPtrLit>(trace->getCommittedAttributes()))
-        m_writer->emit("0u");
-    else
-    {
-        m_writer->emit("uint((thread uchar*)");
-        emitOperand(trace->getCommittedAttributes(), getInfo(EmitOp::General));
-        m_writer->emit(" - (thread uchar*)");
-        emitOperand(trace->getRayData(), getInfo(EmitOp::General));
-        m_writer->emit(")");
-    }
-    m_writer->emit(";\n");
     m_writer->emit("metal::raytracing::intersector<");
     _emitMetalRayTracingTagList(m_writer, tagMask, maxLevels);
     m_writer->emit("> _slang_intersector;\n");
@@ -959,6 +943,16 @@ void MetalSourceEmitter::emitMetalRTTraceDispatch(IRMetalRTTraceDispatch* trace)
 
 bool MetalSourceEmitter::tryEmitInstStmtImpl(IRInst* inst)
 {
+    if (auto check = as<IRMetalRTRequireHitAttributeCapacity>(inst))
+    {
+        m_writer->emit("static_assert(sizeof(");
+        emitType(check->getAttributeType());
+        m_writer->emit(") <= ");
+        m_writer->emitInt64(getIntVal(check->getCapacity()));
+        m_writer->emit(
+            ", \"Metal procedural hit attributes exceed the declared hit attribute capacity\");\n");
+        return true;
+    }
     if (auto copy = as<IRMetalRTCopyHitAttributes>(inst))
     {
         m_writer->emit("__builtin_memcpy(");
@@ -2024,17 +2018,6 @@ void MetalSourceEmitter::emitSimpleTypeImpl(IRType* type)
                 getIntVal(vecType->getElementCount()));
             return;
         }
-    case kIROp_MetalHitAttributeStorageType:
-        ensurePrelude(kMetalBuiltinPreludeHitAttributeStorage);
-        m_writer->emit("_SlangMetalHitAttributeStorage<");
-        for (UInt i = 0; i < type->getOperandCount(); ++i)
-        {
-            if (i)
-                m_writer->emit(", ");
-            emitType(cast<IRType>(type->getOperand(i)));
-        }
-        m_writer->emit(">");
-        return;
     case kIROp_MetalPackedVectorType:
         {
             auto packedVecType = (IRMetalPackedVectorType*)type;

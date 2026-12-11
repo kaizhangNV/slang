@@ -238,6 +238,9 @@ public:
         m_inferredCapabilityRequirements = caps;
     }
 
+    /// Selected nominal stage, including its generic arguments, for matching callbacks to groups.
+    Type* portableRTProviderType = nullptr;
+
     /// Whether this entry was selected through a checked portable stage conformance.
     bool isStructuralRayTracingEntryPoint() const { return m_profile.isPortableRayTracingStage(); }
 

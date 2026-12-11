@@ -3549,6 +3549,9 @@ static RefPtr<EntryPointLayout> collectEntryPointParameters(
     auto entryPointType = DeclRefType::create(astBuilder, entryPointFuncDeclRef);
 
     entryPointLayout->entryPoint = entryPointFuncDeclRef;
+    if (isMetalTarget(context->getTargetRequest()) &&
+        (entryPoint->getStage() == Stage::Intersection || entryPoint->getStage() == Stage::AnyHit))
+        entryPointLayout->portableRTProviderType = entryPoint->portableRTProviderType;
     entryPointLayout->program = context->getTargetProgram()->getProgram();
 
     if (entryPoint->isStructuralRayTracingEntryPoint() &&

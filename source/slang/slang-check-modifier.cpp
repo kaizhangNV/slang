@@ -774,6 +774,19 @@ Modifier* SemanticsVisitor::validateAttribute(
 
         simpleLayoutAttr->value = int32_t(value->getValue());
     }
+    else if (auto capacity = as<MetalHitAttributeCapacityAttribute>(attr))
+    {
+        SLANG_ASSERT(attr->args.getCount() == 1);
+        auto value = checkConstantIntVal(attr->args[0]);
+        if (!value)
+            return nullptr;
+        if (value->getValue() < 32 || value->getValue() > INT32_MAX)
+        {
+            getSink()->diagnose(Diagnostics::MetalHitAttributeCapacityRange{.location = attr->loc});
+            return nullptr;
+        }
+        capacity->bytes = int32_t(value->getValue());
+    }
     else if (auto maxVertexCountAttr = as<MaxVertexCountAttribute>(attr))
     {
         SLANG_ASSERT(attr->args.getCount() == 1);

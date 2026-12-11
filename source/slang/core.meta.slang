@@ -4652,6 +4652,12 @@ attribute_syntax [patchconstantfunc(name)]          : PatchConstantFuncAttribute
 __attributeTarget(FuncDecl)
 attribute_syntax [domain(patchType)]   : DomainAttribute;
 
+// Temporary Metal ABI override for separately compiled portable ray-tracing hit groups.
+/// Declares the number of inline bytes shared by all native intersection callbacks in a schema.
+/// All groups, including triangle groups, must agree. Without an annotation the capacity is 32.
+__attributeTarget(StructDecl)
+attribute_syntax [__MetalHitAttributeCapacity(bytes: int)] : MetalHitAttributeCapacityAttribute;
+
 // Geometry Shader
 
 /// Used on a geometry shader entry point to specify the maximum number of vertices that the geometry shader can output.
