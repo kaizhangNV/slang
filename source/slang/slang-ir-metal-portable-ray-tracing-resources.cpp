@@ -4,37 +4,20 @@
 #include "slang-ir-util.h"
 #include "slang-profile.h"
 #include "slang-rich-diagnostics.h"
-#include "slang-target-program.h"
 
 namespace Slang
 {
 
-// The option is only needed when the stage is compiled without its schema. A value of zero
-// here means that the host did not specify the option.
-static bool getMetalHitAttributeCapacityOption(
-    TargetProgram* target,
-    IRInst* useSite,
-    DiagnosticSink* sink,
-    UInt& bytes)
+UInt getDeclaredMetalHitAttributeCapacity(IRType* type)
 {
-    auto& options = target->getOptionSet();
-    bytes = 0;
-    if (!options.hasOption(CompilerOptionName::MetalHitAttributeCapacity))
-        return true;
-    auto value = options.getIntOption(CompilerOptionName::MetalHitAttributeCapacity);
-    if (value < int(kMetalRTDefaultHitAttributeCapacity))
-    {
-        sink->diagnose(Diagnostics::MetalHitAttributeCapacityRange{.location = useSite->sourceLoc});
-        return false;
-    }
-    bytes = UInt(value);
-    return true;
+    auto annotation = getResolvedInstForDecorations(type)
+                          ->findDecoration<IRMetalHitAttributeCapacityDecoration>();
+    return annotation ? UInt(annotation->getBytes()->getValue()) : 0;
 }
 
 // A group annotation sets a schema-wide ABI, even when that group's native primitive never
 // writes procedural attributes. Keep absence distinct from an explicit value of 32.
 bool resolveMetalRTHitAttributeCapacity(
-    TargetProgram* target,
     const PortableRT::Schema& schema,
     IRInst* useSite,
     DiagnosticSink* sink,
@@ -44,9 +27,7 @@ bool resolveMetalRTHitAttributeCapacity(
     for (Index i = 0; i < schema.hitGroups.getCount(); ++i)
     {
         auto group = schema.hitGroups[i].groupType;
-        auto annotation = getResolvedInstForDecorations(group)
-                              ->findDecoration<IRMetalHitAttributeCapacityDecoration>();
-        UInt bytes = annotation ? UInt(annotation->getBytes()->getValue()) : 0;
+        UInt bytes = getDeclaredMetalHitAttributeCapacity(group);
         if (i && declared != bytes)
         {
             sink->diagnose(Diagnostics::MetalHitGroupCapacityMismatch{
@@ -56,47 +37,36 @@ bool resolveMetalRTHitAttributeCapacity(
         declared = bytes;
     }
     outCapacity = declared ? declared : kMetalRTDefaultHitAttributeCapacity;
-    if (!as<IRMetalTraceRay>(useSite))
-        return true;
-    UInt requested;
-    if (!getMetalHitAttributeCapacityOption(target, useSite, sink, requested))
-        return false;
-    if (requested && requested != outCapacity)
-    {
-        sink->diagnose(Diagnostics::MetalStageCapacityMismatch{.location = useSite->sourceLoc});
-        return false;
-    }
     return true;
 }
 
 // Match the selected provider by its concrete type, since two different providers can use the
 // same stage context. One callback may serve several schemas when they agree on its full type.
 bool resolveMetalRTStageHitAttributeCapacity(
-    TargetProgram* target,
     const MetalRTCallbackCapacities& callbackCapacities,
     const PortableRT::SchemaStage& stage,
     DiagnosticSink* sink,
     UInt& outCapacity)
 {
-    UInt capacity;
-    if (!getMetalHitAttributeCapacityOption(target, stage.invoke, sink, capacity))
-        return false;
+    outCapacity = kMetalRTDefaultHitAttributeCapacity;
     auto provider = stage.invoke->findDecoration<IRPortableRTStageProviderDecoration>();
     if (provider)
     {
-        KeyValuePair<IRType*, Stage> key{provider->getProviderType(), stage.stage};
+        auto providerType = provider->getProviderType();
+        KeyValuePair<IRType*, Stage> key{providerType, stage.stage};
         if (auto declared = callbackCapacities.tryGetValue(key))
         {
-            if (*declared == 0 || (capacity && capacity != *declared))
+            if (*declared == 0)
             {
                 sink->diagnose(
                     Diagnostics::MetalStageCapacityMismatch{.location = stage.invoke->sourceLoc});
                 return false;
             }
-            capacity = *declared;
+            outCapacity = *declared;
         }
+        else if (auto standaloneCapacity = getDeclaredMetalHitAttributeCapacity(providerType))
+            outCapacity = standaloneCapacity;
     }
-    outCapacity = capacity ? capacity : kMetalRTDefaultHitAttributeCapacity;
     return true;
 }
 

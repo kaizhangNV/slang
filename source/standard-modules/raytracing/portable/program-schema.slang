@@ -1,5 +1,10 @@
 implementing portable;
 
+/// Reserves `bytes` in each Metal ray payload for the accepted procedural hit's attributes.
+/// See `rt::IHitGroup` for how to select a capacity across a schema.
+__attributeTarget(StructDecl)
+attribute_syntax [__MetalHitAttributeCapacity(bytes: int)] : MetalHitAttributeCapacityAttribute;
+
 namespace rt
 {
 
@@ -13,9 +18,12 @@ namespace rt
 /// slot. For example, a group that reports 48 bytes can use `[__MetalHitAttributeCapacity(64)]`.
 /// Apply the same capacity to every hit group in that schema, including triangle groups. This
 /// gives all native intersection callbacks the same ray-data layout for a given user payload.
-/// When compiling a native callback separately, pass `-metal-hit-attribute-capacity 64` as well.
-/// The annotation and option are temporary until the compiler can specialize callbacks with the
-/// entire schema.
+/// If you compile a callback separately from RayGen, put the same attribute on the shader
+/// struct that implements procedural Intersection or triangle/curve AnyHit. For example, a
+/// standalone triangle AnyHit in the 64-byte schema must also declare 64, even though it never
+/// writes procedural attributes. When the callback and trace compile together, the compiler
+/// can read the capacity from the hit group.
+/// This annotation is temporary until the compiler can specialize callbacks with the entire schema.
 public interface IHitGroup
 {
     /// Defines the payload, primitive, and shader-record types shared by the hit stages.

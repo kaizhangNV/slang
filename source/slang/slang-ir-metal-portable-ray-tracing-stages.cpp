@@ -887,7 +887,7 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
         {
             root = createSelectedCandidateAdapter(
                 module,
-                targetProgram,
+                targetProgram->getTargetReq(),
                 stage,
                 callbackCapacities,
                 rayDataTypes,

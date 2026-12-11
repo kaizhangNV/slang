@@ -163,7 +163,7 @@ bool getRecordStride(
 /// setting or Record layout is diagnosed at useSite and returns nullptr.
 RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     IRModule* module,
-    TargetProgram* targetProgram,
+    TargetRequest* target,
     IRTraceProgramDescriptorType* type,
     IRInst* useSite,
     DiagnosticSink* sink)
@@ -171,13 +171,11 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
     RefPtr<TraceProgramDescriptor> result = new TraceProgramDescriptor();
     auto& programDescriptor = *result;
     programDescriptor.sourceType = type;
-    auto target = targetProgram->getTargetReq();
     // Read the declared acceleration-structure type, each hit group's Payload,
     // Record, Primitive and Attributes, and the ordered miss/callable Record lists. The hit
     // groups also say whether closest-hit, any-hit and intersection shaders are present.
     readSchemaContract(type, programDescriptor.schema);
     if (!resolveMetalRTHitAttributeCapacity(
-            targetProgram,
             programDescriptor.schema,
             useSite,
             sink,
@@ -641,7 +639,12 @@ void lowerMetalPortableRayTracing(
     {
         if (programDescriptors.containsKey(type))
             return;
-        auto descriptor = createTraceProgramDescriptor(module, targetProgram, type, useSite, sink);
+        auto descriptor = createTraceProgramDescriptor(
+            module,
+            targetProgram->getTargetReq(),
+            type,
+            useSite,
+            sink);
         programDescriptors.add(type, descriptor);
         if (!descriptor || !as<IRMetalTraceRay>(useSite))
             return;
@@ -653,6 +656,15 @@ void lowerMetalPortableRayTracing(
                     : group.anyHit;
             if (!provider.isPresent)
                 continue;
+            // A separately compiled native callback reads its own declaration. RayGen can
+            // check that declaration against the schema even when it has no callback body.
+            auto declared = getDeclaredMetalHitAttributeCapacity(provider.providerType);
+            if (declared && declared != descriptor->hitAttributeCapacity)
+            {
+                sink->diagnose(
+                    Diagnostics::MetalStageCapacityMismatch{.location = useSite->sourceLoc});
+                return;
+            }
             KeyValuePair<IRType*, Stage> key{provider.providerType, provider.stage};
             if (auto capacity = callbackCapacities.tryGetValue(key))
             {

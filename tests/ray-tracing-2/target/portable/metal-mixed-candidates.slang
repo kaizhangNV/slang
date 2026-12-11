@@ -1,15 +1,16 @@
 //TEST:SIMPLE(filecheck=METAL): -experimental-feature -entry RayGeneration -stage raygeneration -target metal -profile metallib_2_4 -validate-ir
-//TEST:SIMPLE(filecheck=TRIANGLE): -experimental-feature -entry TriangleAnyHit -stage anyhit -target metal -profile metallib_2_4 -validate-ir
-//TEST:SIMPLE(filecheck=BOX): -experimental-feature -entry Intersection -stage intersection -target metal -profile metallib_2_4 -validate-ir
+//TEST:SIMPLE(filecheck=TRIANGLE): -DSTANDALONE -experimental-feature -entry TriangleAnyHit -stage anyhit -target metal -profile metallib_2_4 -validate-ir
+//TEST:SIMPLE(filecheck=BOX): -DSTANDALONE -experimental-feature -entry Intersection -stage intersection -target metal -profile metallib_2_4 -validate-ir
 //TEST:SIMPLE(filecheck=OVERRIDE): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -validate-ir -DTRIANGLE_CAPACITY=64 -DBOX_CAPACITY=64 -DATTRIBUTE_WORDS=16
-//TEST:SIMPLE(filecheck=OVERRIDE): -experimental-feature -entry TriangleAnyHit -stage anyhit -target metal -profile metallib_2_4 -validate-ir -metal-hit-attribute-capacity 64 -DSTANDALONE
-//TEST:SIMPLE(filecheck=OVERRIDE): -experimental-feature -entry Intersection -stage intersection -target metal -profile metallib_2_4 -validate-ir -metal-hit-attribute-capacity 64 -DSTANDALONE -DATTRIBUTE_WORDS=16
+//TEST:SIMPLE(filecheck=NATIVE_OVERRIDE): -experimental-feature -entry TriangleAnyHit -stage anyhit -target metal -profile metallib_2_4 -validate-ir -DSTANDALONE -DTRIANGLE_PROVIDER_CAPACITY=64
+//TEST:SIMPLE(filecheck=NATIVE_OVERRIDE): -experimental-feature -entry Intersection -stage intersection -target metal -profile metallib_2_4 -validate-ir -DSTANDALONE -DBOX_PROVIDER_CAPACITY=64 -DATTRIBUTE_WORDS=16
 //TEST:SIMPLE(filecheck=BOUNDS): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DATTRIBUTE_WORDS=9
 //TEST:SIMPLE(filecheck=BOUNDS): -experimental-feature -entry Intersection -stage intersection -target metal -profile metallib_2_4 -DSTANDALONE -DATTRIBUTE_WORDS=9
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=INCONSISTENT): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DBOX_CAPACITY=64
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=INCONSISTENT): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DTRIANGLE_CAPACITY=32
 //DIAGNOSTIC_TEST:SIMPLE(filecheck=INCONSISTENT): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DTRIANGLE_CAPACITY=64 -DBOX_CAPACITY=128
-//DIAGNOSTIC_TEST:SIMPLE(filecheck=OPTION): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DTRIANGLE_CAPACITY=64 -DBOX_CAPACITY=64 -metal-hit-attribute-capacity 32
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=PROVIDER_MISMATCH): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DTRIANGLE_CAPACITY=64 -DBOX_CAPACITY=64 -DTRIANGLE_PROVIDER_CAPACITY=96
+//DIAGNOSTIC_TEST:SIMPLE(filecheck=PROVIDER_MISMATCH): -experimental-feature -entry RayGeneration -target metal -profile metallib_2_4 -DBOX_PROVIDER_CAPACITY=64
 //TEST:SIMPLE(filecheck=COMBINED): -experimental-feature -entry RayGeneration -stage raygeneration -entry TriangleAnyHit -stage anyhit -entry Intersection -stage intersection -target metal -profile metallib_2_4 -whole-program -validate-ir -DTRIANGLE_CAPACITY=64 -DBOX_CAPACITY=64
 
 import slang.raytracing.portable;
@@ -34,6 +35,14 @@ struct HitContext<P : rt::IIntersectionPrimitive> : rt::IHitContext
 typealias TriangleContext = HitContext<rt::TrianglePrimitive>;
 typealias BoxContext = HitContext<rt::BoundingBoxPrimitive<Attributes>>;
 
+// An independently compiled native callback can declare its own inline capacity.
+// NATIVE_OVERRIDE: struct [[DATA:PortableRTRayData_[0-9]+]]
+// NATIVE_OVERRIDE: array<uchar, 64U> committedAttributes_
+// NATIVE_OVERRIDE: intersection({{triangle|bounding_box}},
+// NATIVE_OVERRIDE-SAME: ray_data [[DATA]]&
+#ifdef TRIANGLE_PROVIDER_CAPACITY
+[__MetalHitAttributeCapacity(TRIANGLE_PROVIDER_CAPACITY)]
+#endif
 struct TriangleAnyHit : rt::IAnyHitShader
 {
     typealias Context = TriangleContext;
@@ -61,6 +70,9 @@ struct BoxAnyHit : rt::IAnyHitShader
     }
 }
 
+#ifdef BOX_PROVIDER_CAPACITY
+[__MetalHitAttributeCapacity(BOX_PROVIDER_CAPACITY)]
+#endif
 struct Intersection : rt::IIntersectionShader
 {
     typealias Context = BoxContext;
@@ -111,7 +123,8 @@ struct Schema : rt::ITraceProgramSchema
     typealias HitGroups = rt::HitGroupList<TriangleGroup, BoxGroup>;
     // Both groups must explicitly agree, even when the group without a declaration comes first.
     // INCONSISTENT: every hit group in a Metal ray-tracing schema must declare the same
-    // OPTION: Metal hit attribute capacity does not match the schema
+    // RayGen also checks each native provider against the capacity of this schema.
+    // PROVIDER_MISMATCH: error[E38118]: Metal hit attribute capacity does not match the schema
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
 }

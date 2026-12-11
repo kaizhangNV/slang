@@ -4735,7 +4735,7 @@ err(
     "metal-stage-capacity-mismatch",
     38118,
     "Metal hit attribute capacity does not match the schema",
-    span { loc = "location", message = "compile a separate callback for each capacity and match -metal-hit-attribute-capacity to the hit group's declaration" }
+    span { loc = "location", message = "each native callback must use the same capacity as every hit group that selects it" }
 )
 
 err(

@@ -1363,10 +1363,6 @@ typedef uint32_t SlangSizeT;
         // such as using uniform parameters as mutable temporaries. Has no effect on other dialects.
         EnableExtendedHLSLBackwardsCompatibility = 163,
 
-        // Integer byte capacity of the inline attribute slot when compiling a portable Metal
-        // Intersection or triangle AnyHit entry independently of its decorated hit groups.
-        MetalHitAttributeCapacity = 164,
-
         // Do not assign an explicit value to CountOf. It must remain one past the last option,
         // which it derives implicitly from the preceding (highest-valued) enumerator.
         CountOf,

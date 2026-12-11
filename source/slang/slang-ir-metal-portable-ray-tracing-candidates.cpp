@@ -6,7 +6,6 @@
 #include "slang-ir-metal-portable-ray-tracing-instance-path.h"
 #include "slang-ir-portable-ray-tracing-util.h"
 #include "slang-ir-util.h"
-#include "slang-target-program.h"
 
 namespace Slang
 {
@@ -1428,7 +1427,7 @@ static void createNativeCandidateCallback(
 /// inputs.
 VisibleAdapter createSelectedCandidateAdapter(
     IRModule* module,
-    TargetProgram* targetProgram,
+    TargetRequest* target,
     const SchemaStage& stage,
     const MetalRTCallbackCapacities& callbackCapacities,
     RayDataTypes& rayDataTypes,
@@ -1451,17 +1450,12 @@ VisibleAdapter createSelectedCandidateAdapter(
             sink);
 
     UInt capacity;
-    if (!resolveMetalRTStageHitAttributeCapacity(
-            targetProgram,
-            callbackCapacities,
-            stage,
-            sink,
-            capacity))
+    if (!resolveMetalRTStageHitAttributeCapacity(callbackCapacities, stage, sink, capacity))
         return {};
     TraversalRequirements requirements;
     if (!getTraversalRequirements(
             stage.input->getAccelerationStructureType(),
-            targetProgram->getTargetReq(),
+            target,
             stage.invoke,
             sink,
             requirements))

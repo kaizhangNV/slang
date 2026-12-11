@@ -7,7 +7,6 @@
 namespace Slang
 {
 
-class TargetProgram;
 struct IRType;
 struct IRInst;
 class DiagnosticSink;
@@ -23,15 +22,16 @@ static constexpr UInt kMetalRTDefaultHitAttributeCapacity = 32;
 // conflict only if a native callback for that provider is one of this compilation's entries.
 using MetalRTCallbackCapacities = Dictionary<KeyValuePair<IRType*, Stage>, UInt>;
 
+// Returns zero when the hit group or native callback provider has no capacity annotation.
+UInt getDeclaredMetalHitAttributeCapacity(IRType* type);
+
 bool resolveMetalRTHitAttributeCapacity(
-    TargetProgram* target,
     const PortableRT::Schema& schema,
     IRInst* useSite,
     DiagnosticSink* sink,
     UInt& outCapacity);
 
 bool resolveMetalRTStageHitAttributeCapacity(
-    TargetProgram* target,
     const MetalRTCallbackCapacities& callbackCapacities,
     const PortableRT::SchemaStage& stage,
     DiagnosticSink* sink,

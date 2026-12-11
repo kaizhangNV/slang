@@ -6,7 +6,7 @@
 namespace Slang
 {
 class DiagnosticSink;
-class TargetProgram;
+class TargetRequest;
 
 namespace PortableRT
 {
@@ -21,7 +21,7 @@ IRFuncType* getAnyHitFunctionSignature(IRBuilder& builder);
 /// procedural AnyHit remains a visible provider called by ReportHit.
 VisibleAdapter createSelectedCandidateAdapter(
     IRModule* module,
-    TargetProgram* targetProgram,
+    TargetRequest* target,
     const SchemaStage& stage,
     const MetalRTCallbackCapacities& callbackCapacities,
     RayDataTypes& rayDataTypes,
