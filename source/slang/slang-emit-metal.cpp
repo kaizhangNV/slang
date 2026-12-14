@@ -501,7 +501,7 @@ void MetalSourceEmitter::emitMetalRTCallDispatch(IRMetalRTCallDispatch* callShad
     m_writer->emit(") + ");
     emitOperand(callShader->getRecords(), getInfo(EmitOp::Postfix));
     m_writer->emit("[");
-    m_writer->emit(UInt(MetalRTRecordSection::Callable));
+    m_writer->emit(UInt(MetalRTSBTRecordSection::Callable));
     m_writer->emit("] + ");
     emitOperand(callShader->getCallableIndex(), getInfo(EmitOp::General));
     m_writer->emit(" * ");
@@ -852,7 +852,7 @@ void MetalSourceEmitter::emitMetalRTTraceDispatch(IRMetalRTTraceDispatch* trace)
         m_writer->emit(") + ");
         emitOperand(trace->getRecords(), getInfo(EmitOp::Postfix));
         m_writer->emit("[");
-        m_writer->emit(UInt(MetalRTRecordSection::Miss));
+        m_writer->emit(UInt(MetalRTSBTRecordSection::Miss));
         m_writer->emit("] + ");
         emitOperand(trace->getMissIndex(), getInfo(EmitOp::General));
         m_writer->emit(" * ");
@@ -917,7 +917,7 @@ void MetalSourceEmitter::emitMetalRTTraceDispatch(IRMetalRTTraceDispatch* trace)
         m_writer->emit(") + ");
         emitOperand(trace->getRecords(), getInfo(EmitOp::Postfix));
         m_writer->emit("[");
-        m_writer->emit(UInt(MetalRTRecordSection::Hit));
+        m_writer->emit(UInt(MetalRTSBTRecordSection::HitGroup));
         m_writer->emit("] + _slang_hit_record_index * ");
         emitOperand(trace->getHitRecordStride(), getInfo(EmitOp::General));
         m_writer->emit(";\nuint _slang_hit_function_index = *((device uint*)"

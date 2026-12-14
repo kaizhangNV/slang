@@ -913,7 +913,7 @@ IRInst* getRecordAddress(
     }
     auto sectionOffset = builder.emitLoad(builder.emitGetOffsetPtr(
         records,
-        builder.getIntValue(uintType, UInt(MetalRTRecordSection::Hit))));
+        builder.getIntValue(uintType, UInt(MetalRTSBTRecordSection::HitGroup))));
     auto byteOffset = builder.emitAdd(
         uintType,
         sectionOffset,

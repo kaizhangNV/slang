@@ -106,9 +106,9 @@ enum class MetalSBTEntryName : UInt
 
 /// Defines the header words containing byte offsets into the host-built records buffer.
 /// Instance contributions belong to the acceleration structure, not this program's records.
-enum class MetalRTRecordSection : UInt
+enum class MetalRTSBTRecordSection : UInt
 {
-    Hit = 0,
+    HitGroup = 0,
     Miss = 1,
     Callable = 2,
 };
