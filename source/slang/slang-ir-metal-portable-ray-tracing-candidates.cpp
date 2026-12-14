@@ -340,19 +340,18 @@ CandidateStateLayout createCandidateStateLayout(IRModule* module, const RayDataT
     return state;
 }
 
-/// Lists the built-in parameters that `createNativeCandidateCallback` declares on the Metal
-/// `[[intersection]]` wrapper. The caller adds `[[payload]]` separately.
+/// Generates the list of built-in parameters for the Metal `[[intersection]]` function.
 ///
-/// The primitive determines which values Metal can supply. For example, Metal has already
-/// intersected a triangle when it calls AnyHit, so the wrapper takes `float distance [[distance]]`.
-/// For a bounding box, the Intersection shader must find the hit itself. Its wrapper takes
-/// `[[min_distance]]` and `[[max_distance]]` to bound the distances it can report.
+/// Metal supplies these built-ins through annotated input parameters. For example, Metal has
+/// no global `GeometryIndex()` intrinsic. To read the geometry index, the intersection function
+/// declares a parameter such as `uint geometryID [[geometry_id]]`.
 ///
-/// The instancing tag adds instance IDs and transforms. `instancePathType` is `uint` for a
-/// single instance level and `metal::array_ref<uint>` for a multilevel path.
+/// Our portable hit shaders access these values through properties of their stage input.
+/// For example, `input.geometryIndex` lowers to `kIROp_MetalRTGetGeometryIndex` on Metal.
+/// We pair `"geometry_id"` with that opcode so `createNativeCandidateCallback` can store the
+/// parameter in the `CandidateState` field that the lowered property getter reads.
 ///
-/// Include inputs the wrapper needs even when the shader never reads them. For example,
-/// the wrapper uses `[[geometry_id]]` to look up the hit group record in the SBT.
+/// Parameters used directly by the wrapper, such as `[[opaque]]`, need no getter opcode.
 List<CandidateParameter> getParameters(
     IRBuilder& builder,
     MetalRTGeometryKind geometry,
