@@ -40,7 +40,7 @@ struct TraceProgramDescriptor : RefObject
     // program's shader binding table (SBT). The buffer holds a pointer to the intersection function
     // table (IFT) entries, visible function table (VFT) handles, and a pointer to the shader record
     // bytes. This field is the compiler's IR description of that buffer and its fields.
-    MetalSBTLayout sbtArgumentBuffer;
+    MetalSBTLayout sbtLayout;
 
     // Metal feature bits shared by the intersector and intersection-function table so their
     // types agree. For example, a schema with primitive motion needs primitive_motion on both.
@@ -252,7 +252,7 @@ void createDescriptorResources(
 {
     IRBuilder builder(module);
     auto instancePathType = programDescriptor.instancePathType;
-    programDescriptor.sbtArgumentBuffer = createMetalSBTLayout(
+    programDescriptor.sbtLayout = createMetalSBTLayout(
         module,
         programDescriptor.sourceType,
         programDescriptor.tags,
@@ -310,7 +310,7 @@ void lowerTrace(
         return loadResource(
             builder,
             trace->getDescriptor(),
-            programDescriptor.sbtArgumentBuffer.getEntry(role));
+            programDescriptor.sbtLayout.getEntry(role));
     };
     auto records = load(MetalSBTEntryName::RecordBytes);
     // The native AS and its metadata are loaded from the same selected argument buffer.
@@ -349,8 +349,7 @@ void lowerTrace(
     builder.emitStore(
         builder.emitFieldAddress(header, headerType.hitRecordStrideKey),
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride));
-    auto candidateField =
-        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::AnyHitResource);
+    auto candidateField = programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::AnyHitResource);
     auto candidateAddress = builder.emitFieldAddress(
         builder.getPtrType(candidateField->getFieldType(), AddressSpace::Uniform),
         trace->getDescriptor(),
@@ -387,7 +386,7 @@ void lowerTrace(
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
-        programDescriptor.sbtArgumentBuffer.iftEntry.handleField->getKey()));
+        programDescriptor.sbtLayout.iftEntry.handleField->getKey()));
     // Each entry stores the IFT's GPU resource ID. Convert the loaded handle to the Metal
     // table that intersect() uses to invoke candidate callbacks for this ray type.
     auto table = builder.emitIntrinsicInst(
@@ -459,7 +458,7 @@ void lowerCallable(
     auto records = loadResource(
         builder,
         descriptor,
-        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::RecordBytes));
+        programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::RecordBytes));
     auto uint3 = builder.getVectorType(builder.getUIntType(), 3);
     auto index = builder.emitIntrinsicInst(uint3, kIROp_MetalRTGetDispatchRaysIndex, 0, nullptr);
     auto dimensions =
@@ -480,7 +479,7 @@ void lowerCallable(
         records,
         builder.getIntValue(builder.getUIntType(), programDescriptor.callableStride),
         descriptor->getDataType(),
-        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::CallableVFT)->getKey(),
+        programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::CallableVFT)->getKey(),
         builder.emitIntrinsicInst(
             builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal),
             kIROp_MetalRTGetGlobalResourceContext,
@@ -726,7 +725,7 @@ void lowerMetalPortableRayTracing(
     // selects the host's IFT; it does not generate schema-owned dispatch functions.
     List<MetalSBTLayout> resources;
     for (auto& pair : programDescriptors)
-        resources.add(pair.second->sbtArgumentBuffer);
+        resources.add(pair.second->sbtLayout);
 
     // 5. Replace logical stage-input accesses with values supplied by the generated wrappers.
     // For example, input.payload and input.record use wrapper arguments. Obtain launch indices
