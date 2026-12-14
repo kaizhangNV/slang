@@ -134,26 +134,21 @@ void RayGeneration()
     ray.instanceMask = 255;
     rt::RayTracer<Schema> tracer;
 
-    // Both calls use one descriptor and one physical SBT. The host records select the matching
-    // groups; payload and procedural attribute storage must remain distinct for the two calls.
+    // Both calls use the same SBT. Each payload type gets its own Metal struct with
+    // the same 32-byte slot for procedural attributes.
     RadiancePayload radiance = {};
+    // METAL: RadiancePayload_{{[0-9]+}} payload_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes_
     tracer.trace(ray, scene, program, radiance);
     ray.rayType = 1;
     ShadowPayload shadow = {};
+    // METAL: ShadowPayload_{{[0-9]+}} payload_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes_
     tracer.trace(ray, scene, program, shadow);
     output[0] = float4(radiance.color, radiance.count);
     output[1] = float4(shadow.visible);
 }
 
-// METAL: struct alignas(Attributes...) _SlangMetalHitAttributeStorage
-// METAL: { sizeof(Attributes)... };
-// METAL: uchar bytes[maxSize()];
-// METAL-NOT: visible]]
-// METAL-DAG: RadiancePayload{{.*}} payload_
-// METAL-DAG: ShadowPayload{{.*}} payload_
-// Radiance needs 20 bytes for WideAttributes and 16-byte alignment for float3. Shadow needs four bytes.
-// METAL-DAG: _SlangMetalHitAttributeStorage<RadianceAttributes_{{[0-9]+}}, WideAttributes_{{[0-9]+}}> committedAttributes_
-// METAL-DAG: ShadowAttributes_{{[0-9]+}} committedAttributes_
 // METAL-NOT: intersection(bounding_box,
 // METAL-NOT: visible]]
 // METAL-NOT: metalTraceRay

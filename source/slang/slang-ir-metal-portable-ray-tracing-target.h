@@ -5,6 +5,10 @@
 namespace Slang
 {
 
+/// Separately compiled callbacks must agree with the trace on the complete ray_data layout.
+/// Reserve this many bytes for the accepted hit even if a callback only handles triangles.
+static constexpr UInt kMetalRTHitAttributeCapacity = 32;
+
 /// Encodes the shared native tags inferred for one Metal descriptor. These internal bit values
 /// select the native tag names written by the Metal emitter.
 enum class MetalRTTag : UInt

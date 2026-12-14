@@ -944,6 +944,8 @@ return {
 	["castToNativeAccelerationStructure"] = 983,
 	["Type.FlexibleTraceProgramDescriptor"] = 984,
 	["metalRTProcessReportedHit"] = 986,
+	-- Retired: ray data now contains a fixed byte array.
 	["Type.MetalHitAttributeStorageType"] = 987,
 	["metalRTCopyHitAttributes"] = 988,
+	["metalRTRequireHitAttributeCapacity"] = 990,
 }

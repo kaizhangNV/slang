@@ -26,6 +26,14 @@ struct Intersection<PayloadType> : rt::IIntersectionShader
 {
     typealias Context = HitContext<PayloadType>;
 
+    // INTERSECTION: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
+    // INTERSECTION-NEXT: {
+    // INTERSECTION-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+    // INTERSECTION-NEXT: array<uchar, 32U> committedAttributes_
+    // INTERSECTION-NEXT: };
+    // INTERSECTION: intersection(bounding_box,
+    // INTERSECTION-SAME: ray_data [[RAY_DATA]]&
+    // INTERSECTION-NOT: metalRTReportHit
     static void invoke(in rt::IntersectionInput<Context> input)
     {
         input.reportHit(2.0, 7, Attributes(123));
@@ -50,6 +58,8 @@ struct AnyHit<PayloadType> : rt::IAnyHitShader
 {
     typealias Context = HitContext<PayloadType>;
 
+    // ANYHIT: visible]]
+    // ANYHIT-NOT: metalRTIgnoreHit
     static void invoke(in rt::AnyHitInput<Context> input)
     {
         let payload = input.payload;
@@ -87,8 +97,14 @@ void RayGeneration()
     ray.instanceMask = 255;
     rt::RayTracer<Schema> tracer;
 
-    // The payload-less overload supplies the library's own empty type. Every selected group
-    // still needs the same custom-attribute storage as the explicitly empty payload traces.
+    // The library's empty payload, EmptyPayloadA and EmptyPayloadB all share one Metal
+    // layout containing just the header and the 32-byte attribute slot.
+    // METAL: struct PortableRTRayData_{{[0-9]+}}
+    // METAL-NEXT: {
+    // METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes_
+    // METAL-NEXT: };
+    // METAL-NOT: struct PortableRTRayData_
     tracer.trace(ray, scene, program);
     ray.rayType = 1;
     EmptyPayloadA payloadA = {};
@@ -97,14 +113,3 @@ void RayGeneration()
     EmptyPayloadB payloadB = {};
     tracer.trace(ray, scene, program, payloadB);
 }
-
-// All empty payload types share one prefix and one allocation with native committed attributes.
-// METAL: struct PortableRTRayData_{{[0-9]+}}
-// METAL: struct PortableRTRayDataAllocation_{{[0-9]+}}
-// METAL: Attributes_{{[0-9]+}} committedAttributes
-// METAL-NOT: struct PortableRTRayData_
-
-// ANYHIT: visible]]
-// ANYHIT-NOT: metalRTIgnoreHit
-// INTERSECTION: intersection(bounding_box,
-// INTERSECTION-NOT: metalRTReportHit

@@ -431,6 +431,12 @@ public struct CurvePrimitive : IBuiltinIntersectionPrimitive
 /// An intersection stage reports `CustomAttributes`; the matching any-hit and closest-hit stages
 /// read that same type through their stage input.
 ///
+/// @par Temporary Metal limitation
+/// `CustomAttributes` must fit in 32 bytes, including padding in its native Metal layout.
+/// For example, two `float4` values fit exactly. A separately compiled intersection shader
+/// cannot see the other hit groups, so it and the caller reserve the same fixed-size slot
+/// for the accepted hit. We plan to lift this limit soon.
+///
 /// @tparam CustomAttributes Attribute value type passed to `reportHit` and read by the matching
 /// any-hit and closest-hit stages. The parameter has no declared conformance constraint.
 ///
