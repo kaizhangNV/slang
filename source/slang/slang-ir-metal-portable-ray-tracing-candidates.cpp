@@ -340,6 +340,19 @@ CandidateStateLayout createCandidateStateLayout(IRModule* module, const RayDataT
     return state;
 }
 
+/// Lists the built-in parameters that `createNativeCandidateCallback` declares on the Metal
+/// `[[intersection]]` wrapper. The caller adds `[[payload]]` separately.
+///
+/// The primitive determines which values Metal can supply. For example, Metal has already
+/// intersected a triangle when it calls AnyHit, so the wrapper takes `float distance [[distance]]`.
+/// For a bounding box, the Intersection shader must find the hit itself. Its wrapper takes
+/// `[[min_distance]]` and `[[max_distance]]` to bound the distances it can report.
+///
+/// The instancing tag adds instance IDs and transforms. `instancePathType` is `uint` for a
+/// single instance level and `metal::array_ref<uint>` for a multilevel path.
+///
+/// Include inputs the wrapper needs even when the shader never reads them. For example,
+/// the wrapper uses `[[geometry_id]]` to look up the hit group record in the SBT.
 List<CandidateParameter> getParameters(
     IRBuilder& builder,
     MetalRTGeometryKind geometry,
