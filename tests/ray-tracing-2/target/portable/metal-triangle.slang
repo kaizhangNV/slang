@@ -16,28 +16,39 @@ struct HitContext : rt::IHitContext
 struct ClosestHit : rt::IClosestHitShader
 {
     typealias Context = HitContext;
+
+    // HIT: void ClosestHit_update{{.*}}(float4 thread*
+    [noinline]
+    static void update(in rt::ClosestHitInput<Context> input)
+    {
+        let copy = input;
+        input.payload = float4(copy.attributes.barycentricCoord, copy.distance, 1.0);
+        // HIT: float4({{.*}}rt_ClosestHitInput_distance_get
+    }
+
     static void invoke(in rt::ClosestHitInput<Context> input)
     {
         // The aggregate attribute view has no stored barycentrics. Its property reads the
         // current invocation, including through a noinline ordinary helper and an input copy.
         update(input);
     }
-
-    [noinline]
-    static void update(in rt::ClosestHitInput<Context> input)
-    {
-        let copy = input;
-        input.payload = float4(copy.attributes.barycentricCoord, copy.distance, 1.0);
-    }
+    // HIT: visible]] void ClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
+    // HIT: ClosestHit_invoke{{.*}}((float4 thread*)((ulong)([[CONTEXT]]->payload_{{[0-9]+}})), [[CONTEXT]]->barycentricCoord_{{[0-9]+}}, [[CONTEXT]]->distance_
+    // HIT-NOT: visible]]
 }
 
 struct Miss : rt::IMissShader
 {
     typealias Context = HitContext;
+
     static void invoke(in rt::MissInput<Context> input)
     {
         input.payload = float4(-1.0);
+        // MISS: float4(-1.0f)
     }
+    // MISS: visible]] void Miss_miss(MissInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
+    // MISS: Miss_invoke{{.*}}((float4 thread*)((ulong)([[CONTEXT]]->payload_
+    // MISS-NOT: visible]]
 }
 
 struct HitGroup : rt::IHitGroup
@@ -57,7 +68,12 @@ struct Schema : rt::ITraceProgramSchema
 }
 
 rt::AccelerationStructure scene;
+
+// Ray generation binds the stage tables. Each separately compiled stage exports its own entry.
 rt::TraceProgramDescriptor<Schema, 1> program;
+// METAL-NOT: visible]]
+// METAL-DAG: metal::visible_function_table<
+
 RWStructuredBuffer<float4> output;
 uniform uint rayFlags;
 
@@ -72,10 +88,15 @@ struct Tracer : ITracer
         desc.ray.Direction = float3(0.0, 0.0, 1.0);
         desc.ray.TMax = 10.0;
         desc.rayFlags = rayFlags;
+        // METAL-DAG: _slang_intersector.force_opacity(
+
         desc.instanceMask = 255;
         float4 payload = float4(17.0);
+
         rt::RayTracer<Schema> tracer;
         tracer.trace(desc, scene, program, payload);
+        // METAL-DAG: metal::raytracing::intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data>
+        // METAL-DAG: _slang_result.triangle_barycentric_coord
         return payload;
     }
 }
@@ -85,6 +106,9 @@ float4 viaInterface<T>(T tracer) where T : ITracer
     return tracer.trace();
 }
 
+// METAL-DAG: kernel]]
+// METAL-NOT: visible]]
+// METAL-NOT: intersection(
 [shader("raygeneration")]
 void RayGeneration()
 {
@@ -94,23 +118,3 @@ void RayGeneration()
     output[0] = Tracer().trace();
 #endif
 }
-
-// METAL-NOT: visible]]
-// METAL-DAG: metal::visible_function_table<
-// METAL-DAG: metal::raytracing::intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data>
-// METAL-DAG: _slang_intersector.force_opacity(
-// METAL-DAG: _slang_result.triangle_barycentric_coord
-// METAL-DAG: kernel]]
-// METAL-NOT: visible]]
-// METAL-NOT: intersection(
-
-// HIT: void ClosestHit_update{{.*}}(float4 thread*
-// HIT: float4({{.*}}rt_ClosestHitInput_distance_get
-// HIT: visible]] void ClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
-// HIT: ClosestHit_invoke{{.*}}((float4 thread*)((ulong)([[CONTEXT]]->payload_{{[0-9]+}})), [[CONTEXT]]->barycentricCoord_{{[0-9]+}}, [[CONTEXT]]->distance_
-// HIT-NOT: visible]]
-
-// MISS: float4(-1.0f)
-// MISS: visible]] void Miss_miss(MissInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
-// MISS: Miss_invoke{{.*}}((float4 thread*)((ulong)([[CONTEXT]]->payload_
-// MISS-NOT: visible]]
