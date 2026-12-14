@@ -104,8 +104,8 @@ enum class MetalSBTEntryName : UInt
     Count,
 };
 
-/// Defines the header words containing byte offsets into the host-built records buffer.
-/// Instance contributions belong to the acceleration structure, not this program's records.
+/// Defines the section number for each shader table in the SBT record buffer.
+/// For example, `HitGroup = 0` means `records[0]` holds the byte offset of the hit group table.
 enum class MetalRTSBTRecordSection : UInt
 {
     HitGroup = 0,
