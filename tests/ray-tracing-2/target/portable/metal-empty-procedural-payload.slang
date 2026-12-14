@@ -28,8 +28,8 @@ struct Intersection<PayloadType> : rt::IIntersectionShader
 
     // INTERSECTION: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
     // INTERSECTION-NEXT: {
-    // INTERSECTION-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
-    // INTERSECTION-NEXT: array<uchar, 32U> committedAttributes_
+    // INTERSECTION-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header;
+    // INTERSECTION-NEXT: array<uchar, 32U> committedAttributes;
     // INTERSECTION-NEXT: };
     // INTERSECTION: intersection(bounding_box,
     // INTERSECTION-SAME: ray_data [[RAY_DATA]]&
@@ -101,8 +101,8 @@ void RayGeneration()
     // layout containing just the header and the 32-byte attribute slot.
     // METAL: struct PortableRTRayData_{{[0-9]+}}
     // METAL-NEXT: {
-    // METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
-    // METAL-NEXT: array<uchar, 32U> committedAttributes_
+    // METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header;
+    // METAL-NEXT: array<uchar, 32U> committedAttributes;
     // METAL-NEXT: };
     // METAL-NOT: struct PortableRTRayData_
     tracer.trace(ray, scene, program);

@@ -19,6 +19,8 @@ struct Resources
 }
 ParameterBlock<Resources> resources;
 
+// A separately compiled AnyHit forwards the original payload address through its helper.
+// ANYHIT-DAG: candidateFilter_{{[0-9]+}}({{.*}}uint ray_data*
 [noinline]
 uint candidateFilter(in rt::AnyHitInput<HitContext> input)
 {
@@ -58,8 +60,8 @@ struct StandaloneIntersection : rt::IIntersectionShader
 
 // ANYHIT-DAG: visible]]
 // ANYHIT-DAG: uint StandaloneAnyHit
-// ANYHIT-DAG: candidateFilter
 // ANYHIT-DAG: globalResourceContext
+// ANYHIT: StandaloneAnyHit_invoke_{{[0-9]+}}({{.*}}->rayData->payload_
 // ANYHIT-NOT: metalRTIgnoreHit
 // ANYHIT-NOT: metalRTAcceptHitAndEndSearch
 // INTERSECTION-DAG: intersection(bounding_box,

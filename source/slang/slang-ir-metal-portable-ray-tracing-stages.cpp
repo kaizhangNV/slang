@@ -51,6 +51,7 @@ RayDataHeader createRayDataHeader(
     result.dispatchRaysIndexKey = addField(uint3, "dispatchIndex");
     result.dispatchRaysDimensionsKey = addField(uint3, "dispatchDimensions");
     result.customHitKindKey = addField(uintType, "customHitKind");
+    builder.addExternCppDecoration(result.customHitKindKey, toSlice("customHitKind"));
     return result;
 }
 
@@ -79,6 +80,9 @@ RayDataType RayDataTypes::get(IRModule* module, IRType* payloadType)
     auto size = builder.getIntValue(builder.getUIntType(), kMetalRTHitAttributeCapacity);
     result.attributesKey =
         addField(builder.getArrayType(builder.getUInt8Type(), size), "committedAttributes");
+    // The Metal ReportHit prelude accesses these fields by name through state->rayData.
+    builder.addExternCppDecoration(result.headerKey, toSlice("header"));
+    builder.addExternCppDecoration(result.attributesKey, toSlice("committedAttributes"));
     payloadToRayDataMap.add(payloadType, result);
     return result;
 }

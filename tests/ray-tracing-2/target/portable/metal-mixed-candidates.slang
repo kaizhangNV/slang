@@ -35,12 +35,16 @@ struct TriangleAnyHit : rt::IAnyHitShader
     typealias Context = TriangleContext;
     // TRIANGLE: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
     // TRIANGLE-NEXT: {
-    // TRIANGLE-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+    // TRIANGLE-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header;
     // TRIANGLE-NEXT: uint payload_
-    // TRIANGLE-NEXT: array<uchar, 32U> committedAttributes_
+    // TRIANGLE-NEXT: array<uchar, 32U> committedAttributes;
     // TRIANGLE-NEXT: };
     // TRIANGLE: intersection(triangle, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data)
-    // TRIANGLE-SAME: ray_data [[RAY_DATA]]&
+    // TRIANGLE-SAME: ray_data [[RAY_DATA]]& [[RAY:rayData_[0-9]+]]
+    // The wrapper never copies the user payload into or out of thread storage.
+    // TRIANGLE-NOT: ->payload_
+    // TRIANGLE: ->rayData = &[[RAY]];
+    // TRIANGLE-NOT: ->payload_
 
     static void invoke(in rt::AnyHitInput<Context> input)
     {
@@ -62,9 +66,9 @@ struct Intersection : rt::IIntersectionShader
     typealias Context = BoxContext;
     // BOX: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
     // BOX-NEXT: {
-    // BOX-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+    // BOX-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header;
     // BOX-NEXT: uint payload_
-    // BOX-NEXT: array<uchar, 32U> committedAttributes_
+    // BOX-NEXT: array<uchar, 32U> committedAttributes;
     // BOX-NEXT: };
     // BOX: intersection(bounding_box, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data)
     // BOX-SAME: ray_data [[RAY_DATA]]&
@@ -123,15 +127,15 @@ void RayGeneration()
     // METAL: array<uint, int(8)> values_
     // METAL: struct [[RAY_DATA:PortableRTRayData_[0-9]+]]
     // METAL-NEXT: {
-    // METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header_
+    // METAL-NEXT: PortableRTRayDataHeader_{{[0-9]+}} header;
     // METAL-NEXT: uint payload_
-    // METAL-NEXT: array<uchar, 32U> committedAttributes_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes;
     // METAL-NEXT: };
     // METAL: static_assert(sizeof(Attributes_{{[0-9]+}}) <= 32,
     // METAL: thread [[RAY_DATA]] rayData_
     // Compiled together, all three entries must share one Metal struct.
     // COMBINED: struct [[SHARED:PortableRTRayData_[0-9]+]]
-    // COMBINED: array<uchar, 32U> committedAttributes_
+    // COMBINED: array<uchar, 32U> committedAttributes;
     // COMBINED-DAG: thread [[SHARED]] rayData_
     // COMBINED-DAG: TriangleAnyHit_anyhit({{.*}}ray_data [[SHARED]]&
     // COMBINED-DAG: Intersection_intersection({{.*}}ray_data [[SHARED]]&

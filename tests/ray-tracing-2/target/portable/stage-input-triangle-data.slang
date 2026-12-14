@@ -66,7 +66,7 @@ struct AnyHit : rt::IAnyHitShader
 // METALCH: visible]] void ClosestHit_closesthit(ClosestHitInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
 // METALCH: ClosestHit_invoke_{{[0-9]+}}({{.*}}, [[CONTEXT]]->barycentricCoord_{{[0-9]+}}, [[CONTEXT]]->frontFacing_{{[0-9]+}});
 // METALAH: uint [[IMPLEMENTATION:portableRTCandidateImplementation_[0-9]+]](void thread* candidateState_
-// METALAH: AnyHit_invoke_{{[0-9]+}}({{.*}}->payload)), [[STATE:[A-Za-z0-9_]+]]->barycentrics, [[STATE]]->frontFacing);
+// METALAH: AnyHit_invoke_{{[0-9]+}}(&[[STATE:[A-Za-z0-9_]+]]->rayData->payload_{{[0-9]+}}, [[STATE]]->barycentrics, [[STATE]]->frontFacing);
 // METALAH: intersection(triangle,{{.*}} AnyHit_anyhit(
 // METALAH-SAME: float2 [[BARY:barycentric_coord_[0-9]+]]
 // METALAH-SAME: bool [[FRONT:front_facing_[0-9]+]]

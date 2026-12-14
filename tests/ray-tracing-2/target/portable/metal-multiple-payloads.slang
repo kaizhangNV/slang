@@ -138,12 +138,12 @@ void RayGeneration()
     // the same 32-byte slot for procedural attributes.
     RadiancePayload radiance = {};
     // METAL: RadiancePayload_{{[0-9]+}} payload_
-    // METAL-NEXT: array<uchar, 32U> committedAttributes_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes;
     tracer.trace(ray, scene, program, radiance);
     ray.rayType = 1;
     ShadowPayload shadow = {};
     // METAL: ShadowPayload_{{[0-9]+}} payload_
-    // METAL-NEXT: array<uchar, 32U> committedAttributes_
+    // METAL-NEXT: array<uchar, 32U> committedAttributes;
     tracer.trace(ray, scene, program, shadow);
     output[0] = float4(radiance.color, radiance.count);
     output[1] = float4(shadow.visible);

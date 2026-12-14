@@ -42,14 +42,18 @@ struct BoolIntersection : rt::IIntersectionShader
 // METAL-NOT: _slang_commitHitAttributes(
 // METAL: if (decision == ignore)
 // METAL-NEXT: return ignore;
-// METAL: _slang_commitHitAttributes(state->committedAttributes, attributes);
+// METAL: _slang_commitHitAttributes(&state->rayData->committedAttributes[0], attributes);
+// METAL-NEXT: state->rayData->header.customHitKind = hitKind;
 
-// Each callback gives ReportHit the slot address. ReportHit completes the write itself.
+// Both callbacks pass the entire ray data by address, even with different attribute types.
+// METAL: [[RAY:PortableRTRayData_[0-9]+]] ray_data* rayData;
 // METAL: intersection(bounding_box,{{.*}} UIntIntersection_intersection(
-// METAL: ->committedAttributes = {{.*}}rayData_{{[0-9]+}}{{.*}}committedAttributes_{{[0-9]+}}{{.*}};
+// METAL-SAME: ray_data [[RAY]]& [[FIRST:rayData_[0-9]+]]
+// METAL: ->rayData = &[[FIRST]];
 // METAL-NOT: __builtin_memcpy
 // METAL: return
 // METAL: intersection(bounding_box,{{.*}} BoolIntersection_intersection(
-// METAL: ->committedAttributes = {{.*}}rayData_{{[0-9]+}}{{.*}}committedAttributes_{{[0-9]+}}{{.*}};
+// METAL-SAME: ray_data [[RAY]]& [[SECOND:rayData_[0-9]+]]
+// METAL: ->rayData = &[[SECOND]];
 // METAL-NOT: __builtin_memcpy
 // METAL: return

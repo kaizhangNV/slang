@@ -50,9 +50,8 @@ struct CandidateResult
 ///
 /// We generate this wrapper, collect the native parameter values into a thread-local instance
 /// of this struct, and pass its address to the lowered user function. Lowering replaces source
-/// property accesses with reads through these fields. Properties such as payload and Record
-/// also use this struct: payload points to a thread-local copy of the user payload from ray_data,
-/// while Record points into the SBT record buffer.
+/// property accesses with reads through these fields. For example, input.payload refers to
+/// state.rayData->payload, so AnyHit writes are visible even when it rejects the candidate.
 ///
 /// For procedural geometry, the Intersection function shares this instance with reportHit and
 /// AnyHit. reportHit fills the proposed distance/attributes before invoking AnyHit and saves the
@@ -63,7 +62,8 @@ struct CandidateResult
 struct CandidateStateLayout
 {
     IRStructType* type = nullptr;
-    IRStructKey* payload = nullptr;
+    RayDataType rayDataType;
+    IRStructKey* rayData = nullptr;
     IRStructKey* record = nullptr;
 
     // Procedural reports accepted by this callback; currentMax starts at Metal's max_distance.
@@ -75,9 +75,6 @@ struct CandidateStateLayout
     IRStructKey* hitKind = nullptr;
     IRStructKey* attributes = nullptr;
 
-    // Storage for the last accepted procedural report, preserved when a later report is rejected.
-    IRStructKey* committedAttributes = nullptr;
-    IRStructKey* committedHitKind = nullptr;
     IRStructKey* minDistance = nullptr;
     IRStructKey* origin = nullptr;
     IRStructKey* direction = nullptr;
@@ -255,20 +252,24 @@ void storeField(IRBuilder& builder, IRInst* state, IRStructKey* key, IRInst* val
 /// Defines the IR struct layout shared by native callbacks and stage implementations.
 /// This creates the type and field declarations; createNativeCandidateCallback emits the
 /// thread-local runtime instance and passes its address through the generated call chain.
-CandidateStateLayout createCandidateStateLayout(IRModule* module)
+CandidateStateLayout createCandidateStateLayout(IRModule* module, const RayDataType& rayDataType)
 {
     IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
     CandidateStateLayout state;
     state.type = builder.createStructType();
     builder.addNameHintDecoration(state.type, toSlice("PortableRTCandidateState"));
-    auto pointer = builder.getPtrType(builder.getVoidType(), AddressSpace::ThreadLocal);
     auto uintPointer = builder.getPtrType(builder.getUIntType(), AddressSpace::ThreadLocal);
     auto floatType = builder.getFloatType();
     auto uintType = builder.getUIntType();
     auto float3 = builder.getVectorType(floatType, 3);
     auto uint3 = builder.getVectorType(uintType, 3);
-    state.payload = addField(builder, state.type, pointer, "payload");
+    state.rayDataType = rayDataType;
+    state.rayData = addField(
+        builder,
+        state.type,
+        builder.getPtrType(rayDataType.type, AddressSpace::MetalRayData),
+        "rayData");
     state.record = addField(
         builder,
         state.type,
@@ -287,16 +288,6 @@ CandidateStateLayout createCandidateStateLayout(IRModule* module)
             AddressSpace::ThreadLocal,
             builder.getDefaultBufferLayoutType()),
         "candidateAttributes");
-    state.committedAttributes = addField(
-        builder,
-        state.type,
-        builder.getPtrType(builder.getUInt8Type(), AddressSpace::MetalRayData),
-        "committedAttributes");
-    state.committedHitKind = addField(
-        builder,
-        state.type,
-        builder.getPtrType(uintType, AddressSpace::MetalRayData),
-        "committedHitKind");
     state.minDistance = addField(builder, state.type, floatType, "minDistance");
     state.origin = addField(builder, state.type, float3, "objectOrigin");
     state.direction = addField(builder, state.type, float3, "objectDirection");
@@ -740,8 +731,8 @@ IRFunc* createReportHit(IRModule* module, const CandidateStateLayout& state, IRT
     // Returning normally from reportHit would let helper execute doMoreWork and then resume
     // Intersection. emitThrow marks the EndSearch path so lowerCandidateExits can propagate it
     // through caller sites, skipping the remaining source code until the generated Intersection
-    // implementation returns the exit decision. This becomes ordinary result checks and returns;
-    // the native [[intersection]] wrapper still writes back the payload and accepted hit.
+    // implementation returns the exit decision. The payload and accepted hit are already
+    // in ray_data when the native callback returns.
     auto terminateBlock = builder.createBlock();
     auto continueBlock = builder.createBlock();
     function->addBlock(terminateBlock);
@@ -769,8 +760,7 @@ IRFunc* createReportHit(IRModule* module, const CandidateStateLayout& state, IRT
 ///
 /// For example, input.dispatchRaysIndex reads CandidateState.dispatchRaysIndex. This function
 /// emits the field load and records {MetalRTGetDispatchRaysIndex, uint3, loadedValue}. Payload
-/// access needs a typed pointer recovered from state.payload; Record access needs a value loaded
-/// through state.record. The mapping therefore stores replacement values, not just field keys.
+/// access takes the address of the payload in ray_data. Record access loads through state.record.
 ///
 /// This function leaves the getter instructions in place. Later, after all adapters are created
 /// and TraceRay/CallShader lowering has introduced any additional reads, lowerVisibleStageInputs
@@ -808,10 +798,15 @@ void collectInputReplacements(
                 IRInst* value = nullptr;
                 if (op == kIROp_PortableRTGetPayload)
                 {
-                    value = recoverStageDataPointer(
-                        builder,
-                        loadField(builder, context, state.payload),
-                        cast<IRPtrTypeBase>(type)->getValueType());
+                    if (auto key = state.rayDataType.payloadKey)
+                        value = builder.emitFieldAddress(
+                            loadField(builder, context, state.rayData),
+                            key);
+                    else
+                        value = recoverStageDataPointer(
+                            builder,
+                            nullptr,
+                            cast<IRPtrTypeBase>(type)->getValueType());
                 }
                 else if (auto key = state.inputs.tryGetValue(op))
                     value = loadField(builder, context, *key);
@@ -981,6 +976,7 @@ IRFuncType* getAnyHitFunctionSignature(IRBuilder& builder)
 static VisibleAdapter createCandidateImplementation(
     IRModule* module,
     const SchemaStage& stage,
+    const CandidateStateLayout& state,
     UnownedStringSlice symbolName,
     bool visible,
     bool& requiresResultTypeLowering,
@@ -989,10 +985,8 @@ static VisibleAdapter createCandidateImplementation(
     SLANG_RELEASE_ASSERT(stage.invoke && stage.input);
     SLANG_RELEASE_ASSERT(stage.stage == Stage::AnyHit || stage.stage == Stage::Intersection);
 
-    // Define the shared candidate-state layout and the function signature. The native callback
-    // supplies the state at runtime; this function returns a CandidateExit decision to its caller.
+    // The native callback supplies the state and receives a CandidateExit decision.
     bool intersection = stage.stage == Stage::Intersection;
-    auto state = createCandidateStateLayout(module);
     IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
     VisibleAdapter result;
@@ -1138,33 +1132,27 @@ static VisibleAdapter createCandidateImplementation(
 /// float distance [[distance]] for a triangle AnyHit callback. The wrapper collects these inputs
 /// and data from ray_data into a thread-local struct, then passes its address to the function
 /// generated by createCandidateImplementation. That function runs the user's shader logic. The
-/// wrapper writes back changes and returns the hit result in the format Metal requires.
+/// wrapper returns the hit result in the format Metal requires.
 /// Consider the generated wrapper in pseudocode:
 ///     NativeResult callback(nativeInputs..., rayData)
 ///     {
 ///         state = prepareInvocation(nativeInputs, rayData);
 ///         decision = implementation(&state, ...);
-///         writeBack(state, rayData);
 ///         return makeNativeResult(state, decision);
 ///     }
-///
-/// AnyHit helpers take thread pointers, so stage the user payload in thread storage. ReportHit
-/// commits directly to the attribute member in ray_data and only the user payload needs copying
-/// back when the callback returns.
 static void createNativeCandidateCallback(
     IRModule* module,
     const SchemaStage& stage,
     IRFunc* implementation,
-    RayDataTypes& rayDataTypes,
+    const CandidateStateLayout& state,
+    const RayDataHeader& header,
     const MetalRTCandidateResources& candidateResources,
     const TraversalRequirements& requirements,
     MetalRTGeometryKind geometry,
     UnownedStringSlice symbolName)
 {
     IRBuilder builder(module);
-    const auto& header = rayDataTypes.header;
-    auto payloadType = stage.input->getPayloadType();
-    auto rayDataType = rayDataTypes.get(module, payloadType);
+    const auto& rayDataType = state.rayDataType;
     bool procedural = geometry == MetalRTGeometryKind::BoundingBox;
     auto nativeResult = createResult(module, procedural);
     auto instancePathType = requirements.maxLevels > 0 ? builder.getType(kIROp_MetalRTInstancePath)
@@ -1173,7 +1161,6 @@ static void createNativeCandidateCallback(
     IRFunc* contribution = nullptr;
     if (requirements.tags & UInt(MetalRTTag::Instancing))
         contribution = createInstanceContributionLookupFunc(module, instancePathType);
-    auto state = createCandidateStateLayout(module);
     builder.setInsertInto(module);
     auto function = builder.createFunc();
     builder.addNameHintDecoration(function, symbolName);
@@ -1214,18 +1201,7 @@ static void createNativeCandidateCallback(
     // Allocate the runtime state shared by this callback, its stage body and nested AnyHit calls.
     auto context = builder.emitVar(state.type);
     builder.emitStore(context, builder.emitDefaultConstruct(state.type));
-    auto erasedPointer = getAnyHitFunctionSignature(builder)->getParamType(0);
-    IRInst* payload = builder.getNullPtrValue(erasedPointer);
-    IRInst* userPayloadAddress = nullptr;
-    IRInst* localPayload = nullptr;
-    if (rayDataType.payloadKey)
-    {
-        userPayloadAddress = builder.emitFieldAddress(rayData, rayDataType.payloadKey);
-        localPayload = builder.emitVar(payloadType);
-        builder.emitStore(localPayload, builder.emitLoad(userPayloadAddress));
-        payload = builder.emitBitCast(erasedPointer, localPayload);
-    }
-    storeField(builder, context, state.payload, payload);
+    storeField(builder, context, state.rayData, rayData);
     auto instance = values.tryGetValue(kIROp_MetalRTGetInstanceIndex);
     auto record = getRecordAddress(
         builder,
@@ -1242,22 +1218,6 @@ static void createNativeCandidateCallback(
             record,
             builder.getIntValue(builder.getUIntType(), kMetalRTRecordHeaderSize)));
 
-    if (procedural)
-    {
-        if (!isEmptyType(stage.input->getAttributesType()))
-        {
-            // ReportHit writes accepted attributes directly into this trace's per-ray slot.
-            auto slot = builder.emitBitCast(
-                builder.getPtrType(builder.getUInt8Type(), AddressSpace::MetalRayData),
-                builder.emitFieldAddress(rayData, rayDataType.attributesKey));
-            storeField(builder, context, state.committedAttributes, slot);
-        }
-        storeField(
-            builder,
-            context,
-            state.committedHitKind,
-            builder.emitFieldAddress(rayHeader, header.customHitKindKey));
-    }
     struct HeaderInput
     {
         IRStructKey* key;
@@ -1327,13 +1287,14 @@ static void createNativeCandidateCallback(
             state.inputs.getValue(kIROp_MetalRTGetWorldToObject),
             identity);
     }
+    auto signature = getAnyHitFunctionSignature(builder);
     auto globals = builder.emitIntrinsicInst(
-        getAnyHitFunctionSignature(builder)->getParamType(1),
+        signature->getParamType(1),
         kIROp_MetalRTGetGlobalResourceContext,
         0,
         nullptr);
     List<IRInst*> arguments;
-    arguments.add(builder.emitBitCast(erasedPointer, context));
+    arguments.add(builder.emitBitCast(signature->getParamType(0), context));
     arguments.add(globals);
     if (procedural)
     {
@@ -1352,9 +1313,6 @@ static void createNativeCandidateCallback(
             builder.emitGetOffsetPtr(recordWords, builder.getIntValue(builder.getUIntType(), 1))));
     }
     auto decision = builder.emitCallInst(builder.getUIntType(), implementation, arguments);
-    // Preserve AnyHit's user payload writes even when it rejects the candidate.
-    if (localPayload)
-        builder.emitStore(userPayloadAddress, builder.emitLoad(localPayload));
     auto continueSearch = builder.emitNeq(
         decision,
         builder.getIntValue(builder.getUIntType(), UInt(CandidateExit::EndSearch)));
@@ -1436,12 +1394,15 @@ VisibleAdapter createSelectedCandidateAdapter(
 {
     auto primitive = getBuiltinRole(stage.input->getPrimitiveType());
     bool procedural = primitive == KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive;
+    auto rayDataType = rayDataTypes.get(module, stage.input->getPayloadType());
+    auto state = createCandidateStateLayout(module, rayDataType);
     // Procedural AnyHit is called through a VFT when Intersection reports a hit.
     // Intersection and triangle/curve AnyHit become native IFT callbacks.
     if (procedural && stage.stage == Stage::AnyHit)
         return createCandidateImplementation(
             module,
             stage,
+            state,
             symbolName,
             true,
             requiresResultTypeLowering,
@@ -1473,6 +1434,7 @@ VisibleAdapter createSelectedCandidateAdapter(
     auto result = createCandidateImplementation(
         module,
         stage,
+        state,
         toSlice("portableRTCandidateImplementation"),
         false,
         requiresResultTypeLowering,
@@ -1481,7 +1443,8 @@ VisibleAdapter createSelectedCandidateAdapter(
         module,
         stage,
         result.function,
-        rayDataTypes,
+        state,
+        rayDataTypes.header,
         candidateResources,
         requirements,
         geometry,
