@@ -382,13 +382,30 @@ void lowerTrace(
         builder.emitFieldAddress(rayData, rayDataType.attributesKey));
     // The host binds one intersection function table (IFT) per ray type. The trace's SBT
     // offset is its rayType, so a shadow ray with rayType == 1 selects tables[1].
+    //
+    // Conceptual Slang for the IR built below. MetalIntersectionFunctionTable is an internal
+    // IR type with the same traversal tags and max_levels setting as the intersector.
+    //
+    //     typealias IFT = MetalIntersectionFunctionTable<tagMask, maxLevels>;
+    //     struct PortableRTIFTEntry { DescriptorHandle<IFT> table; }
+    //
+    //     struct PortableRTDescriptorResources
+    //     {
+    //         Ptr<PortableRTIFTEntry, Access::Read, AddressSpace::Device> tables;
+    //
+    //         IFT getIFT(uint rayType)
+    //         {
+    //             DescriptorHandle<IFT> tableHandle = tables[rayType].table;
+    //             return *tableHandle;
+    //         }
+    //     }
     auto tables = load(MetalSBTEntryName::IFTArray);
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
         programDescriptor.sbtLayout.iftEntry.handleField->getKey()));
-    // Each entry stores the IFT's GPU resource ID. Convert the loaded handle to the Metal
-    // table that intersect() uses to invoke candidate callbacks for this ray type.
+    // This cast implements *tableHandle above. It gives the stored GPU resource ID the
+    // IFT type that intersect() expects. Metal emits the table field access directly.
     auto table = builder.emitIntrinsicInst(
         cast<IRDescriptorHandleType>(tableHandle->getDataType())->getResourceType(),
         kIROp_CastDescriptorHandleToResource,
