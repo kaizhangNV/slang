@@ -46,17 +46,17 @@ struct MetalSBTLayout : MetalRTArgumentBufferResources
     IFTEntryLayout iftEntry;
 
     /// The Metal SBT argument buffer has six top-level entries in ABI order.
-    /// 0. Tables points to the array of intersection function tables, indexed by ray type.
-    /// 1. MissVisibleFunctionTable holds the Miss visible function table (VFT).
-    /// 2. ClosestHitVisibleFunctionTable holds the ClosestHit VFT.
-    /// 3. CallableVisibleFunctionTable holds the Callable VFT.
-    /// 4. Records points to the SBT record bytes.
-    /// 5. CandidateResources contains the procedural AnyHit VFT handle.
+    /// 0. IFTArray points to an array of IFT handles indexed by ray type.
+    /// 1. MissVFT holds the Miss visible function table (VFT).
+    /// 2. ClosestHitVFT holds the ClosestHit VFT.
+    /// 3. CallableVFT holds the Callable VFT.
+    /// 4. RecordBytes points to the SBT record bytes.
+    /// 5. AnyHitResource is an inline struct containing the procedural AnyHit VFT handle.
     /// We keep their IR field declarations in an array so code generation can look up each
-    /// field by its MetalRTDescriptorResource role.
-    IRStructField* sbtEntries[UInt(MetalRTDescriptorResource::Count)] = {};
+    /// field by its MetalSBTEntryName.
+    IRStructField* sbtEntries[UInt(MetalSBTEntryName::Count)] = {};
 
-    IRStructField* getEntry(MetalRTDescriptorResource role) const { return sbtEntries[UInt(role)]; }
+    IRStructField* getEntry(MetalSBTEntryName role) const { return sbtEntries[UInt(role)]; }
 };
 
 /// Creates the common inline candidate-resource type containing the procedural AnyHit VFT.

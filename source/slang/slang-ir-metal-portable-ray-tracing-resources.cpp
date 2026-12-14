@@ -57,7 +57,7 @@ MetalSBTLayout createMetalSBTLayout(
     result.resourcesStruct = builder.createStructType();
     builder.addNameHintDecoration(result.resourcesStruct, toSlice("PortableRTDescriptorResources"));
 
-    auto addField = [&](MetalRTDescriptorResource role, IRType* type, const char* name)
+    auto addField = [&](MetalSBTEntryName role, IRType* type, const char* name)
     {
         auto key = builder.createStructKey();
         builder.addNameHintDecoration(key, UnownedTerminatedStringSlice(name));
@@ -82,7 +82,7 @@ MetalSBTLayout createMetalSBTLayout(
             builder.getType(kIROp_MetalIntersectionFunctionTable, 2, intersectionOperands)));
     builder.addPhysicalTypeDecoration(result.iftEntry.type); // One eight-byte stored handle.
     addField(
-        MetalRTDescriptorResource::Tables,
+        MetalSBTEntryName::IFTArray,
         builder.getPtrType(
             result.iftEntry.type,
             AccessQualifier::Read,
@@ -90,38 +90,31 @@ MetalSBTLayout createMetalSBTLayout(
             builder.getDefaultBufferLayoutType()),
         "tables");
     auto addVisibleTable =
-        [&](MetalRTDescriptorResource role, IRFuncType* signature, Stage stage, const char* name)
+        [&](MetalSBTEntryName role, IRFuncType* signature, Stage stage, const char* name)
     {
         IRInst* operands[] = {signature, builder.getIntValue(builder.getIntType(), Int(stage))};
         addField(role, builder.getType(kIROp_MetalVisibleFunctionTable, 2, operands), name);
     };
+    addVisibleTable(MetalSBTEntryName::MissVFT, missSignature, Stage::Miss, "missFunctions");
     addVisibleTable(
-        MetalRTDescriptorResource::MissVisibleFunctionTable,
-        missSignature,
-        Stage::Miss,
-        "missFunctions");
-    addVisibleTable(
-        MetalRTDescriptorResource::ClosestHitVisibleFunctionTable,
+        MetalSBTEntryName::ClosestHitVFT,
         closestHitSignature,
         Stage::ClosestHit,
         "closestHitFunctions");
     addVisibleTable(
-        MetalRTDescriptorResource::CallableVisibleFunctionTable,
+        MetalSBTEntryName::CallableVFT,
         callableSignature,
         Stage::Callable,
         "callableFunctions");
     addField(
-        MetalRTDescriptorResource::Records,
+        MetalSBTEntryName::RecordBytes,
         builder.getPtrType(
             builder.getUIntType(),
             AccessQualifier::Read,
             AddressSpace::Global,
             builder.getDefaultBufferLayoutType()),
         "records");
-    addField(
-        MetalRTDescriptorResource::CandidateResources,
-        candidateResources.type,
-        "candidateResources");
+    addField(MetalSBTEntryName::AnyHitResource, candidateResources.type, "candidateResources");
     IRInst* parameterBlockOperands[] = {result.resourcesStruct};
     result.physicalParameterBlockType = cast<IRUniformParameterGroupType>(
         builder.getType(kIROp_ParameterBlockType, 1, parameterBlockOperands));

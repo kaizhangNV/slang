@@ -91,17 +91,16 @@ enum class MetalRTGeometryKind : UInt
     BoundingBox,
 };
 
-/// Defines the stable argument-buffer IDs of a physical TraceProgramDescriptor. Each field
-/// occupies eight bytes; CandidateResources is an inline struct containing one AnyHit VFT.
-/// Unused fields stay present, keeping the descriptor size at 48 bytes for every schema.
-enum class MetalRTDescriptorResource : UInt
+/// Stable binding IDs for the Metal SBT argument buffer. Every schema retains all six
+/// eight-byte fields, including unused entries, so the buffer layout stays fixed at 48 bytes.
+enum class MetalSBTEntryName : UInt
 {
-    Tables = 0,
-    MissVisibleFunctionTable = 1,
-    ClosestHitVisibleFunctionTable = 2,
-    CallableVisibleFunctionTable = 3,
-    Records = 4,
-    CandidateResources = 5,
+    IFTArray = 0,
+    MissVFT = 1,
+    ClosestHitVFT = 2,
+    CallableVFT = 3,
+    RecordBytes = 4,
+    AnyHitResource = 5,
     Count,
 };
 

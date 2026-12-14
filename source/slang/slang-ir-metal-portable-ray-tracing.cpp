@@ -305,14 +305,14 @@ void lowerTrace(
             KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive)
             requireHitAttributeCapacity(builder, group.attributesType);
     }
-    auto load = [&](MetalRTDescriptorResource role)
+    auto load = [&](MetalSBTEntryName role)
     {
         return loadResource(
             builder,
             trace->getDescriptor(),
             programDescriptor.sbtArgumentBuffer.getEntry(role));
     };
-    auto records = load(MetalRTDescriptorResource::Records);
+    auto records = load(MetalSBTEntryName::RecordBytes);
     // The native AS and its metadata are loaded from the same selected argument buffer.
     // For example, choosing between two AS values must also choose between their contribution
     // arrays, even when both traces share one program descriptor and its shader records.
@@ -350,7 +350,7 @@ void lowerTrace(
         builder.emitFieldAddress(header, headerType.hitRecordStrideKey),
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride));
     auto candidateField =
-        programDescriptor.sbtArgumentBuffer.getEntry(MetalRTDescriptorResource::CandidateResources);
+        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::AnyHitResource);
     auto candidateAddress = builder.emitFieldAddress(
         builder.getPtrType(candidateField->getFieldType(), AddressSpace::Uniform),
         trace->getDescriptor(),
@@ -383,7 +383,7 @@ void lowerTrace(
         builder.emitFieldAddress(rayData, rayDataType.attributesKey));
     // The host binds one intersection function table (IFT) per ray type. The trace's SBT
     // offset is its rayType, so a shadow ray with rayType == 1 selects tables[1].
-    auto tables = load(MetalRTDescriptorResource::Tables);
+    auto tables = load(MetalSBTEntryName::IFTArray);
     auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
     auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
         tableEntry,
@@ -416,8 +416,8 @@ void lowerTrace(
         trace->getMissIndex(),
         accelerationStructure,
         table,
-        load(MetalRTDescriptorResource::MissVisibleFunctionTable),
-        load(MetalRTDescriptorResource::ClosestHitVisibleFunctionTable),
+        load(MetalSBTEntryName::MissVFT),
+        load(MetalSBTEntryName::ClosestHitVFT),
         trace->getDescriptor(),
         records,
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride),
@@ -459,7 +459,7 @@ void lowerCallable(
     auto records = loadResource(
         builder,
         descriptor,
-        programDescriptor.sbtArgumentBuffer.getEntry(MetalRTDescriptorResource::Records));
+        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::RecordBytes));
     auto uint3 = builder.getVectorType(builder.getUIntType(), 3);
     auto index = builder.emitIntrinsicInst(uint3, kIROp_MetalRTGetDispatchRaysIndex, 0, nullptr);
     auto dimensions =
@@ -480,9 +480,7 @@ void lowerCallable(
         records,
         builder.getIntValue(builder.getUIntType(), programDescriptor.callableStride),
         descriptor->getDataType(),
-        programDescriptor.sbtArgumentBuffer
-            .getEntry(MetalRTDescriptorResource::CallableVisibleFunctionTable)
-            ->getKey(),
+        programDescriptor.sbtArgumentBuffer.getEntry(MetalSBTEntryName::CallableVFT)->getKey(),
         builder.emitIntrinsicInst(
             builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal),
             kIROp_MetalRTGetGlobalResourceContext,

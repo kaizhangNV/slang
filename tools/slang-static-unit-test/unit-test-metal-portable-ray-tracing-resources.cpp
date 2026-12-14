@@ -53,7 +53,7 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
     auto group = as<IRParameterGroupTypeLayout>(layout);
     SLANG_CHECK_ABORT(group != nullptr);
     auto fields = as<IRStructTypeLayout>(group->getElementVarLayout()->getTypeLayout());
-    SLANG_CHECK_ABORT(fields && fields->getFieldCount() == UInt(MetalRTDescriptorResource::Count));
+    SLANG_CHECK_ABORT(fields && fields->getFieldCount() == UInt(MetalSBTEntryName::Count));
     SLANG_CHECK(fields->getFieldCount() == 6); // Six fixed fields; no intersection-shader VFT.
     SLANG_CHECK(
         fields->getSizeInBytes().getFiniteValue().getValidValue() ==
@@ -75,8 +75,7 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
             fieldLayout->getTypeLayout()->getSizeInBytes().getFiniteValue().getValidValue() == 8);
     }
 
-    auto tables =
-        as<IRPtrType>(resources.getEntry(MetalRTDescriptorResource::Tables)->getFieldType());
+    auto tables = as<IRPtrType>(resources.getEntry(MetalSBTEntryName::IFTArray)->getFieldType());
     SLANG_CHECK_ABORT(tables);
     SLANG_CHECK(tables->getAddressSpace() == AddressSpace::Global); // Host GPU address of entries.
     SLANG_CHECK(tables->getAccessQualifier() == AccessQualifier::Read);
@@ -86,15 +85,14 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
     SLANG_CHECK_ABORT(tableHandle);
     SLANG_CHECK(tableHandle->getResourceType()->getOp() == kIROp_MetalIntersectionFunctionTable);
 
-    auto candidateField = resources.getEntry(MetalRTDescriptorResource::CandidateResources);
+    auto candidateField = resources.getEntry(MetalSBTEntryName::AnyHitResource);
     SLANG_CHECK(candidateField->getFieldType() == resources.candidateResources.type);
     auto anyHitHandle =
         as<IRDescriptorHandleType>(resources.candidateResources.anyHitFunctions->getFieldType());
     SLANG_CHECK_ABORT(anyHitHandle); // The callback pointer refers to stored GPU handles.
     SLANG_CHECK(anyHitHandle->getResourceType()->getOp() == kIROp_MetalVisibleFunctionTable);
     auto candidateLayout = as<IRStructTypeLayout>(
-        fields->getFieldLayout(UInt(MetalRTDescriptorResource::CandidateResources))
-            ->getTypeLayout());
+        fields->getFieldLayout(UInt(MetalSBTEntryName::AnyHitResource))->getTypeLayout());
     SLANG_CHECK_ABORT(candidateLayout && candidateLayout->getFieldCount() == 1);
     SLANG_CHECK(
         candidateLayout->getFieldLayoutAttrs()[0]->getFieldKey() ==
