@@ -74,12 +74,12 @@ struct RayDataType
 /// The user payload type determines the complete Metal ray_data type. For example, a trace
 /// and a separately compiled triangle AnyHit using float4 both include the same private header
 /// and attribute slot. Empty payloads share the void key because they have no payload field.
-struct RayDataTypes
+struct RayDataTypeCache
 {
     RayDataHeader header;
     Dictionary<IRType*, RayDataType> payloadToRayDataMap;
 
-    RayDataType get(IRModule* module, IRType* payloadType);
+    RayDataType getOrCreate(IRModule* module, IRType* payloadType);
 };
 
 /// Builds the fixed header shared by traversal and independently compiled native callbacks.
@@ -162,7 +162,7 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     IRModule* module,
     TargetProgram* targetProgram,
     List<IRFunc*>& entryPoints,
-    PortableRT::Metal::RayDataTypes& rayDataTypes,
+    PortableRT::Metal::RayDataTypeCache& rayDataTypeCache,
     const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,

@@ -23,7 +23,7 @@ VisibleAdapter createSelectedCandidateAdapter(
     IRModule* module,
     TargetRequest* target,
     const SchemaStage& stage,
-    RayDataTypes& rayDataTypes,
+    RayDataTypeCache& rayDataTypeCache,
     const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,

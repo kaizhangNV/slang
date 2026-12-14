@@ -55,7 +55,7 @@ RayDataHeader createRayDataHeader(
     return result;
 }
 
-RayDataType RayDataTypes::get(IRModule* module, IRType* payloadType)
+RayDataType RayDataTypeCache::getOrCreate(IRModule* module, IRType* payloadType)
 {
     IRBuilder builder(module);
     if (isEmptyType(payloadType))
@@ -827,7 +827,7 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     IRModule* module,
     TargetProgram* targetProgram,
     List<IRFunc*>& entryPoints,
-    PortableRT::Metal::RayDataTypes& rayDataTypes,
+    PortableRT::Metal::RayDataTypeCache& rayDataTypeCache,
     const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,
@@ -891,7 +891,7 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
                 module,
                 targetProgram->getTargetReq(),
                 stage,
-                rayDataTypes,
+                rayDataTypeCache,
                 candidateResources,
                 symbolName,
                 requiresResultTypeLowering,

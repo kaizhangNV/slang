@@ -291,12 +291,12 @@ IRInst* loadResource(IRBuilder& builder, IRInst* descriptor, IRStructField* fiel
 void lowerTrace(
     IRModule* module,
     IRMetalTraceRay* trace,
-    RayDataTypes& rayDataTypes,
+    RayDataTypeCache& rayDataTypeCache,
     TraceProgramDescriptor& programDescriptor,
     const MetalRTAccelerationStructureResources& accelerationStructureResources)
 {
     auto payloadType = cast<IRPtrTypeBase>(trace->getPayload()->getDataType())->getValueType();
-    auto rayDataType = rayDataTypes.get(module, payloadType);
+    auto rayDataType = rayDataTypeCache.getOrCreate(module, payloadType);
     IRBuilder builder(module);
     builder.setInsertBefore(trace);
     for (const auto& group : programDescriptor.schema.hitGroups)
@@ -312,7 +312,7 @@ void lowerTrace(
             trace->getDescriptor(),
             programDescriptor.sbtLayout.getEntry(role));
     };
-    auto records = load(MetalSBTEntryName::RecordBytes);
+    auto recordBytes = load(MetalSBTEntryName::RecordBytes);
     // The native AS and its metadata are loaded from the same selected argument buffer.
     // For example, choosing between two AS values must also choose between their contribution
     // arrays, even when both traces share one program descriptor and its shader records.
@@ -333,10 +333,10 @@ void lowerTrace(
         builder.emitStore(payload, builder.emitLoad(trace->getPayload()));
     }
     auto header = builder.emitFieldAddress(rayData, rayDataType.headerKey);
-    const auto& headerType = rayDataTypes.header;
+    const auto& headerType = rayDataTypeCache.header;
     // A procedural callback writes the attribute bytes only when a hit is accepted.
     builder.emitStore(header, builder.emitDefaultConstruct(headerType.type));
-    builder.emitStore(builder.emitFieldAddress(header, headerType.recordsKey), records);
+    builder.emitStore(builder.emitFieldAddress(header, headerType.recordsKey), recordBytes);
     builder.emitStore(
         builder.emitFieldAddress(header, headerType.instanceContributionMetadataKey),
         instanceContributionMetadata);
@@ -435,7 +435,7 @@ void lowerTrace(
         load(MetalSBTEntryName::MissVFT),
         load(MetalSBTEntryName::ClosestHitVFT),
         trace->getDescriptor(),
-        records,
+        recordBytes,
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride),
         builder.getIntValue(builder.getUIntType(), programDescriptor.missStride),
         rayData,
@@ -472,7 +472,7 @@ void lowerCallable(
     IRBuilder builder(module);
     builder.setInsertBefore(call);
     auto descriptor = call->getDescriptor();
-    auto records = loadResource(
+    auto recordBytes = loadResource(
         builder,
         descriptor,
         programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::RecordBytes));
@@ -493,7 +493,7 @@ void lowerCallable(
         index,
         dimensions,
         descriptor,
-        records,
+        recordBytes,
         builder.getIntValue(builder.getUIntType(), programDescriptor.callableStride),
         descriptor->getDataType(),
         programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::CallableVFT)->getKey(),
@@ -626,14 +626,14 @@ void lowerMetalPortableRayTracing(
     IRBuilder builder(module);
     auto candidateResources =
         createMetalRTCandidateResources(module, getAnyHitFunctionSignature(builder));
-    RayDataTypes rayDataTypes;
-    rayDataTypes.header = createRayDataHeader(module, candidateResources);
+    RayDataTypeCache rayDataTypeCache;
+    rayDataTypeCache.header = createRayDataHeader(module, candidateResources);
     auto invocationContexts = createInvocationContexts(module);
     auto adapters = createMetalStageAdapters(
         module,
         targetProgram,
         entryPoints,
-        rayDataTypes,
+        rayDataTypeCache,
         candidateResources,
         invocationContexts,
         requiresResultTypeLowering,
@@ -728,7 +728,7 @@ void lowerMetalPortableRayTracing(
         lowerTrace(
             module,
             trace,
-            rayDataTypes,
+            rayDataTypeCache,
             *programDescriptors.tryGetValue(type)->Ptr(),
             *resource);
     }

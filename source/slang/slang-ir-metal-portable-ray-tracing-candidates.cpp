@@ -1386,7 +1386,7 @@ VisibleAdapter createSelectedCandidateAdapter(
     IRModule* module,
     TargetRequest* target,
     const SchemaStage& stage,
-    RayDataTypes& rayDataTypes,
+    RayDataTypeCache& rayDataTypeCache,
     const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,
@@ -1394,7 +1394,7 @@ VisibleAdapter createSelectedCandidateAdapter(
 {
     auto primitive = getBuiltinRole(stage.input->getPrimitiveType());
     bool procedural = primitive == KnownBuiltinDeclName::RayTracingBoundingBoxPrimitive;
-    auto rayDataType = rayDataTypes.get(module, stage.input->getPayloadType());
+    auto rayDataType = rayDataTypeCache.getOrCreate(module, stage.input->getPayloadType());
     auto state = createCandidateStateLayout(module, rayDataType);
     // Procedural AnyHit is called through a VFT when Intersection reports a hit.
     // Intersection and triangle/curve AnyHit become native IFT callbacks.
@@ -1444,7 +1444,7 @@ VisibleAdapter createSelectedCandidateAdapter(
         stage,
         result.function,
         state,
-        rayDataTypes.header,
+        rayDataTypeCache.header,
         candidateResources,
         requirements,
         geometry,
