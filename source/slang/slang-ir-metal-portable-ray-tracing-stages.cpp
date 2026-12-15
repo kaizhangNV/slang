@@ -801,6 +801,7 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
     List<InputReplacementKey> keys;
     HashSet<InputReplacementKey> seen;
     for (const auto& adapter : adapters)
+    {
         for (const auto& replacement : adapter.inputReplacements)
         {
             InputReplacementKey key(
@@ -809,6 +810,8 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
             if (seen.add(key))
                 keys.add(key);
         }
+    }
+
     for (const auto& [getter, parameterType] : keys)
     {
         const auto& [getterOp, getterResultType] = getter;
@@ -816,13 +819,18 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
         HashSet<IRFunc*> visited;
         List<IRInst*> operations;
         for (const auto& adapter : adapters)
+        {
             for (const auto& replacement : adapter.inputReplacements)
+            {
                 if (replacement.op == getterOp && replacement.resultType == getterResultType &&
                     replacement.value->getDataType() == parameterType)
                 {
                     parameter.bind(adapter.function, replacement.value);
                     collectOperations(adapter.function, visited, operations);
                 }
+            }
+        }
+
         // Threading replaces call instructions while walking callers. Keep only the accessors
         // being lowered, not snapshots of calls that those updates can deallocate.
         List<IRInst*> queries;
@@ -833,15 +841,22 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
         }
         for (auto operation : queries)
         {
+            // For most getters the parameter already holds the result. For example, legalize
+            // passes the wrapper's uint count through the callers and replaces input.instanceCount
+            // with that parameter.
             if (operation->getOp() != kIROp_MetalRTGetInstanceIndex &&
                 operation->getOp() != kIROp_MetalRTGetInstanceID)
             {
                 parameter.legalize(operation);
                 continue;
             }
+
+            // The wrapper supplies a pointer to the whole array of indices or IDs, but each
+            // getter returns one uint. Pass the pointer through the callers, then load the
+            // element at the level in operand 0. For example, input.getInstanceIndex(i) becomes
+            // instanceIndices[i] and input.getInstanceID(i) becomes instanceIDs[i]. Ordinary
+            // instancing supplies a one-element array and always selects level zero.
             auto value = parameter.addParameterAndUpdateCallers(getParentFunc(operation));
-            // Every hit-stage ABI passes a thread pointer plus a count. Ordinary instancing
-            // supplies one element, and its scalar source getter indexes that element at zero.
             IRBuilder builder(module);
             SLANG_RELEASE_ASSERT(as<IRPtrType>(value->getDataType()));
             builder.setInsertBefore(operation);
