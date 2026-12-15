@@ -246,12 +246,11 @@ RefPtr<TraceProgramDescriptor> createTraceProgramDescriptor(
 void createDescriptorResources(
     IRModule* module,
     TraceProgramDescriptor& programDescriptor,
-    Dictionary<IRType*, IRFunc*>& instanceContributions,
+    InstanceContributionLookupCache& instanceContributionLookups,
     const MetalRTCandidateResources& candidateResources,
     const InvocationContexts& invocationContexts)
 {
     IRBuilder builder(module);
-    auto instancePathType = programDescriptor.instancePathType;
     programDescriptor.sbtLayout = createMetalSBTLayout(
         module,
         programDescriptor.sourceType,
@@ -265,14 +264,8 @@ void createDescriptorResources(
     // Metal also supports a one-level BVH called a primitive AS, which has no instances.
     if (programDescriptor.tags & UInt(MetalRTTag::Instancing))
     {
-        // Cache one lookup function per instance path type so program descriptors with the
-        // same path representation can share it.
-        if (!instanceContributions.containsKey(instancePathType))
-            instanceContributions.add(
-                instancePathType,
-                createInstanceContributionLookupFunc(module, instancePathType));
         programDescriptor.instanceContributionLookupFunc =
-            instanceContributions.getValue(instancePathType);
+            instanceContributionLookups.getOrCreate(module, programDescriptor.instancePathType);
     }
 }
 
@@ -626,6 +619,7 @@ void lowerMetalPortableRayTracing(
     IRBuilder builder(module);
     auto candidateResources =
         createMetalRTCandidateResources(module, getAnyHitFunctionSignature(builder));
+    InstanceContributionLookupCache instanceContributionLookups;
     RayDataTypeCache rayDataTypeCache;
     rayDataTypeCache.header = createRayDataHeader(module, candidateResources);
     auto invocationContexts = createInvocationContexts(module);
@@ -634,6 +628,7 @@ void lowerMetalPortableRayTracing(
         targetProgram,
         entryPoints,
         rayDataTypeCache,
+        instanceContributionLookups,
         candidateResources,
         invocationContexts,
         requiresResultTypeLowering,
@@ -661,7 +656,6 @@ void lowerMetalPortableRayTracing(
     // Payload, Record, Primitive and Attributes. Compute record strides and stage signatures,
     // then choose Metal acceleration-structure types and create descriptor table types.
     Dictionary<IRTraceProgramDescriptorType*, RefPtr<TraceProgramDescriptor>> programDescriptors;
-    Dictionary<IRType*, IRFunc*> instanceContributions;
     auto discover = [&](IRTraceProgramDescriptorType* descriptorType, IRInst* useSite)
     {
         if (!programDescriptors.containsKey(descriptorType))
@@ -712,7 +706,7 @@ void lowerMetalPortableRayTracing(
         createDescriptorResources(
             module,
             *pair.second,
-            instanceContributions,
+            instanceContributionLookups,
             candidateResources,
             invocationContexts);
 

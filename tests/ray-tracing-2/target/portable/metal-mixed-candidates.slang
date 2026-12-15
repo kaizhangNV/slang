@@ -133,12 +133,17 @@ void RayGeneration()
     // METAL-NEXT: };
     // METAL: static_assert(sizeof(Attributes_{{[0-9]+}}) <= 32,
     // METAL: thread [[RAY_DATA]] rayData_
-    // Compiled together, all three entries must share one Metal struct.
+    // Both callbacks and RayGeneration use a scalar instance index. When compiled together,
+    // all three should share one lookup function as well as one ray data type.
     // COMBINED: struct [[SHARED:PortableRTRayData_[0-9]+]]
     // COMBINED: array<uchar, 32U> committedAttributes;
+    // COMBINED-DAG: uint [[LOOKUP:portableRTInstanceContribution_[0-9]+]](
     // COMBINED-DAG: thread [[SHARED]] rayData_
+    // COMBINED-DAG: _slang_hit_record_index = [[LOOKUP]](
     // COMBINED-DAG: TriangleAnyHit_anyhit({{.*}}ray_data [[SHARED]]&
+    // COMBINED-DAG: = [[LOOKUP]]({{.*}}instanceContributionMetadata_
     // COMBINED-DAG: Intersection_intersection({{.*}}ray_data [[SHARED]]&
+    // COMBINED-DAG: = [[LOOKUP]]({{.*}}instanceContributionMetadata_
     // COMBINED-NOT: struct PortableRTRayData_
     tracer.trace(ray, scene, program, payload);
     output[0] = payload;

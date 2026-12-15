@@ -13,6 +13,7 @@ namespace PortableRT
 {
 namespace Metal
 {
+struct InstanceContributionLookupCache;
 
 /// Selects the stage-specific fields in a fixed invocation context. Launch information and
 /// resource pointers are always present, independently of the shader body.
@@ -163,6 +164,7 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     TargetProgram* targetProgram,
     List<IRFunc*>& entryPoints,
     PortableRT::Metal::RayDataTypeCache& rayDataTypeCache,
+    PortableRT::Metal::InstanceContributionLookupCache& instanceContributionLookups,
     const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,

@@ -24,6 +24,7 @@ VisibleAdapter createSelectedCandidateAdapter(
     TargetRequest* target,
     const SchemaStage& stage,
     RayDataTypeCache& rayDataTypeCache,
+    InstanceContributionLookupCache& instanceContributionLookups,
     const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,

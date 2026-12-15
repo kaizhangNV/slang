@@ -841,8 +841,16 @@ void collectInputReplacements(
             }
 }
 
-/// Copies a native instance path into the fixed provider ABI. The arrays remain alive throughout
-/// the callback, including nested any-hit calls, and only initialized path elements are exposed.
+/// Give Intersection and AnyHit the same way to read each instance along the ray's path.
+///
+/// Metal passes one instance index and one user ID for a TLAS pointing directly to a BLAS.
+/// For deeper hierarchies it passes two array views. In both cases the callback copies the
+/// values into two local arrays and stores their pointers and the actual count in CandidateState.
+/// The arrays stay alive if Intersection calls AnyHit through ReportHit.
+///
+/// For example, suppose the ray enters instance 3, then instance 7 inside it. If their user
+/// IDs are 42 and 99, input.instanceCount is 2, input.getInstanceIndex(1) reads 7 from
+/// instanceIndices[1], and input.getInstanceID(1) reads 99 from instanceIDs[1].
 void initializeInstancePath(
     IRBuilder& builder,
     IRModule* module,
@@ -855,8 +863,7 @@ void initializeInstancePath(
     SLANG_RELEASE_ASSERT(indices && ids);
     auto uintType = builder.getUIntType();
     bool indexed = indices->getDataType()->getOp() == kIROp_MetalRTInstancePath;
-    // Only traversal deeper than two levels uses native array_ref paths. Two-level traversal
-    // uses scalar builtins and supplies one element to the same provider path ABI.
+    // The last AS level holds primitives, so at most maxLevels - 1 levels hold instances.
     SLANG_RELEASE_ASSERT(!indexed || maxLevels > 1);
     auto capacity = indexed ? maxLevels - 1 : 1;
     auto arrayType = builder.getArrayType(uintType, builder.getIntValue(uintType, capacity));
@@ -1184,6 +1191,7 @@ static void createNativeCandidateCallback(
     IRFunc* implementation,
     const CandidateStateLayout& state,
     const RayDataHeader& header,
+    InstanceContributionLookupCache& instanceContributionLookups,
     const MetalRTCandidateResources& candidateResources,
     const TraversalRequirements& requirements,
     MetalRTGeometryKind geometry,
@@ -1198,7 +1206,7 @@ static void createNativeCandidateCallback(
     auto parameters = getParameters(builder, geometry, requirements.tags, instancePathType);
     IRFunc* contribution = nullptr;
     if (requirements.tags & UInt(MetalRTTag::Instancing))
-        contribution = createInstanceContributionLookupFunc(module, instancePathType);
+        contribution = instanceContributionLookups.getOrCreate(module, instancePathType);
     builder.setInsertInto(module);
     auto function = builder.createFunc();
     builder.addNameHintDecoration(function, symbolName);
@@ -1428,6 +1436,7 @@ VisibleAdapter createSelectedCandidateAdapter(
     TargetRequest* target,
     const SchemaStage& stage,
     RayDataTypeCache& rayDataTypeCache,
+    InstanceContributionLookupCache& instanceContributionLookups,
     const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,
@@ -1486,6 +1495,7 @@ VisibleAdapter createSelectedCandidateAdapter(
         result.function,
         state,
         rayDataTypeCache.header,
+        instanceContributionLookups,
         candidateResources,
         requirements,
         geometry,

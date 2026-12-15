@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=PRIMITIVE): -experimental-feature -entry AnyHit -stage anyhit -target metal -capability metallib_3_1 -D LEVELS=1 -validate-ir
 //TEST:SIMPLE(filecheck=PROVIDER): -experimental-feature -entry AnyHit -stage anyhit -target metal -capability metallib_3_1 -D LEVELS=3 -validate-ir
 //TEST:SIMPLE(filecheck=MULTI): -experimental-feature -entry RayGeneration -stage raygeneration -target metal -capability metallib_3_1 -D LEVELS=3 -validate-ir
+//TEST:SIMPLE(filecheck=COMBINED): -experimental-feature -entry RayGeneration -stage raygeneration -entry AnyHit -stage anyhit -whole-program -target metal -capability metallib_3_1 -D LEVELS=3 -validate-ir
 
 import slang.raytracing.portable;
 
@@ -64,6 +65,11 @@ void RayGeneration()
     ray.instanceMask = 255;
     uint payload = 0;
     rt::RayTracer<Schema> tracer;
+    // AnyHit and the committed hit both walk the instance path to find the same record.
+    // When compiled together they should call the same lookup function.
+    // COMBINED-DAG: uint [[LOOKUP:portableRTInstanceContribution_[0-9]+]]({{.*}}metal::array_ref<uint>
+    // COMBINED-DAG: _slang_hit_record_index = [[LOOKUP]](
+    // COMBINED-DAG: = [[LOOKUP]]({{.*}}instanceContributionMetadata_
     tracer.trace(ray, scene, program, payload);
     output[0] = payload;
 }

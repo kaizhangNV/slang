@@ -47,11 +47,15 @@ IRFunc* createInstancePathOperation(IRModule* module, InstancePathOperation oper
     return function;
 }
 
-IRFunc* createInstanceContributionLookupFunc(IRModule* module, IRType* instancePathType)
+IRFunc* InstanceContributionLookupCache::getOrCreate(IRModule* module, IRType* instancePathType)
 {
+    if (auto existing = m_lookupFuncs.tryGetValue(instancePathType))
+        return *existing;
+
     IRBuilder builder(module);
     builder.setInsertInto(module->getModuleInst());
     auto result = builder.createFunc();
+    m_lookupFuncs.add(instancePathType, result);
     auto uintType = builder.getUIntType();
     auto metadataType = builder.getPtrType(uintType, AddressSpace::Global);
     IRType* types[] = {metadataType, instancePathType};
@@ -71,6 +75,8 @@ IRFunc* createInstanceContributionLookupFunc(IRModule* module, IRType* instanceP
     IRInst* instancePath = builder.emitParam(instancePathType);
     if (!isMultiLevel)
     {
+        // With one level of instancing (TLAS -> BLAS), Metal supplies a single instance
+        // index. The host stores that instance's SBT contribution at metadata[instanceIndex].
         SLANG_RELEASE_ASSERT(instancePathType == uintType);
         builder.emitReturn(builder.emitLoad(builder.emitGetOffsetPtr(metadata, instancePath)));
         return result;
