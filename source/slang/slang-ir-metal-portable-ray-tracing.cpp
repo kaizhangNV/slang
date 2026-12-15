@@ -269,13 +269,23 @@ void createDescriptorResources(
     }
 }
 
-/// Loads a named resource from the descriptor using the physical field's exact type. The
-/// descriptor is still opaque at this point; the following physicalization step replaces that
-/// type everywhere, including helper signatures and nested global resources.
+/// Loads a field from the selected argument buffer. The descriptor is still opaque here, so
+/// use the field's storage type for the address. For example, the Miss field stores a handle
+/// that dispatch consumes as a visible function table. Device pointers can be used directly.
 IRInst* loadResource(IRBuilder& builder, IRInst* descriptor, IRStructField* field)
 {
     auto addressType = builder.getPtrType(field->getFieldType(), AddressSpace::Uniform);
-    return builder.emitLoad(builder.emitFieldAddress(addressType, descriptor, field->getKey()));
+    IRInst* value =
+        builder.emitLoad(builder.emitFieldAddress(addressType, descriptor, field->getKey()));
+    if (auto handle = as<IRDescriptorHandleType>(field->getFieldType()))
+    {
+        return builder.emitIntrinsicInst(
+            handle->getResourceType(),
+            kIROp_CastDescriptorHandleToResource,
+            1,
+            &value);
+    }
+    return value;
 }
 
 /// Expands the trace boundary, leaving traversal and the post-trace choice explicit for emission.

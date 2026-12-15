@@ -6,6 +6,16 @@
 namespace Slang
 {
 
+// Each VFT occupies one host-written GPU handle. Keep the stage and signature on the
+// table type so dispatch can recover the invocation context when it loads the handle.
+static IRType* getVisibleTableHandleType(IRBuilder& builder, IRFuncType* signature, Stage stage)
+{
+    IRInst* operands[] = {signature, builder.getIntValue(builder.getIntType(), Int(stage))};
+    auto table =
+        builder.getType(kIROp_MetalVisibleFunctionTable, SLANG_COUNT_OF(operands), operands);
+    return builder.getType(kIROp_DescriptorHandleType, table);
+}
+
 MetalRTCandidateResources createMetalRTCandidateResources(
     IRModule* module,
     IRFuncType* anyHitSignature)
@@ -18,21 +28,11 @@ MetalRTCandidateResources createMetalRTCandidateResources(
     builder.addNameHintDecoration(result.type, toSlice("PortableRTCandidateResources"));
     auto key = builder.createStructKey();
     builder.addNameHintDecoration(key, toSlice("anyHitFunctions"));
-    IRInst* operands[] = {
-        anyHitSignature,
-        builder.getIntValue(builder.getIntType(), Int(Stage::AnyHit)),
-    };
-    // This host-written field stores a GPU handle, as in Metal argument-buffer lowering.
-    // Keeping it a storage value lets callbacks carry a pointer to the subobject without
-    // resource legalization splitting that pointer. Decode the handle when loading the table.
+    // The callback receives a pointer to this inline field and decodes the handle on use.
     result.anyHitFunctions = builder.createStructField(
         result.type,
         key,
-        builder.getType(
-            kIROp_DescriptorHandleType,
-            builder.getType(kIROp_MetalVisibleFunctionTable, SLANG_COUNT_OF(operands), operands)));
-    // Its only field is already Metal's eight-byte handle representation. Preserve this
-    // physical type when another struct embeds it and ray data points to that subobject.
+        getVisibleTableHandleType(builder, anyHitSignature, Stage::AnyHit));
     builder.addPhysicalTypeDecoration(result.type);
     return result;
 }
@@ -89,22 +89,17 @@ MetalSBTLayout createMetalSBTLayout(
             AddressSpace::Global,
             builder.getDefaultBufferLayoutType()),
         "tables");
-    auto addVisibleTable =
-        [&](MetalSBTEntryName role, IRFuncType* signature, Stage stage, const char* name)
-    {
-        IRInst* operands[] = {signature, builder.getIntValue(builder.getIntType(), Int(stage))};
-        addField(role, builder.getType(kIROp_MetalVisibleFunctionTable, 2, operands), name);
-    };
-    addVisibleTable(MetalSBTEntryName::MissVFT, missSignature, Stage::Miss, "missFunctions");
-    addVisibleTable(
+    addField(
+        MetalSBTEntryName::MissVFT,
+        getVisibleTableHandleType(builder, missSignature, Stage::Miss),
+        "missFunctions");
+    addField(
         MetalSBTEntryName::ClosestHitVFT,
-        closestHitSignature,
-        Stage::ClosestHit,
+        getVisibleTableHandleType(builder, closestHitSignature, Stage::ClosestHit),
         "closestHitFunctions");
-    addVisibleTable(
+    addField(
         MetalSBTEntryName::CallableVFT,
-        callableSignature,
-        Stage::Callable,
+        getVisibleTableHandleType(builder, callableSignature, Stage::Callable),
         "callableFunctions");
     addField(
         MetalSBTEntryName::RecordBytes,
@@ -115,6 +110,12 @@ MetalSBTLayout createMetalSBTLayout(
             builder.getDefaultBufferLayoutType()),
         "records");
     addField(MetalSBTEntryName::AnyHitResource, candidateResources.type, "candidateResources");
+
+    // The SBT already contains the handles and device pointers written by the host.
+    // Mark the whole argument buffer physical so buffer lowering keeps its field types.
+    // For example, rayData.header.candidateResources points directly at &sbt.candidateResources.
+    // Rebuilding that field with a new struct type would invalidate the pointer assignment.
+    builder.addPhysicalTypeDecoration(result.resourcesStruct);
     IRInst* parameterBlockOperands[] = {result.resourcesStruct};
     result.physicalParameterBlockType = cast<IRUniformParameterGroupType>(
         builder.getType(kIROp_ParameterBlockType, 1, parameterBlockOperands));
@@ -172,9 +173,7 @@ IRTypeLayout* createResourceLayout(IRBuilder& builder, IRType* type)
 
     SLANG_RELEASE_ASSERT(
         as<IRPtrType>(type) || as<IRDescriptorHandleType>(type) ||
-        type->getOp() == kIROp_MetalAccelerationStructureType ||
-        type->getOp() == kIROp_MetalVisibleFunctionTable ||
-        type->getOp() == kIROp_MetalIntersectionFunctionTable);
+        type->getOp() == kIROp_MetalAccelerationStructureType);
     IRTypeLayout::Builder resourceBuilder(&builder);
     resourceBuilder.addResourceUsage(LayoutResourceKind::MetalArgumentBufferElement, LayoutSize(1));
     resourceBuilder.addResourceUsage(LayoutResourceKind::Uniform, LayoutSize(8));

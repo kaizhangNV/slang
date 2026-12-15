@@ -85,7 +85,10 @@ SLANG_UNIT_TEST(metalPortableIndirectGlobalContext)
     auto table = cast<IRMetalVisibleFunctionTable>(
         builder.getType(kIROp_MetalVisibleFunctionTable, 2, tableOperands));
     auto resources = builder.createStructType();
-    auto callableField = builder.createStructField(resources, builder.createStructKey(), table);
+    auto callableField = builder.createStructField(
+        resources,
+        builder.createStructKey(),
+        builder.getType(kIROp_DescriptorHandleType, table));
 
     auto reader = startContextTestFunction(builder, module, signature);
     IRInst* visibleOperands[] = {stage, table};
@@ -150,7 +153,8 @@ SLANG_UNIT_TEST(metalPortableIndirectGlobalContext)
     SLANG_CHECK(emptyResources->getDataType() == erasedPointer);
     SLANG_CHECK(reader->getParamCount() == 1); // No extra global-resource argument is appended.
     SLANG_CHECK(empty->getParamCount() == 1);
-    auto physicalTable = cast<IRMetalVisibleFunctionTable>(callableField->getFieldType());
+    auto handle = cast<IRDescriptorHandleType>(callableField->getFieldType());
+    auto physicalTable = cast<IRMetalVisibleFunctionTable>(handle->getResourceType());
     SLANG_CHECK(reader->getDataType() == physicalTable->getFunctionType());
     SLANG_CHECK(empty->getDataType() == physicalTable->getFunctionType());
 }

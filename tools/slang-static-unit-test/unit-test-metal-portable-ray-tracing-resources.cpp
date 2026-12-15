@@ -1,9 +1,12 @@
 #include "slang/slang-ir-collect-global-uniforms.h"
 #include "slang/slang-ir-dce.h"
 #include "slang/slang-ir-explicit-global-context.h"
+#include "slang/slang-ir-lower-buffer-element-type.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-context.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-resources.h"
 #include "slang/slang-ir-util.h"
+#include "slang/slang-module.h"
+#include "slang/slang-session.h"
 #include "static-unit-test-env.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -75,6 +78,8 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
             fieldLayout->getTypeLayout()->getSizeInBytes().getFiniteValue().getValidValue() == 8);
     }
 
+    // The SBT must already match what the host writes before buffer lowering runs.
+    SLANG_CHECK(resources.resourcesStruct->findDecoration<IRPhysicalTypeDecoration>());
     auto tables = as<IRPtrType>(resources.getEntry(MetalSBTEntryName::IFTArray)->getFieldType());
     SLANG_CHECK_ABORT(tables);
     SLANG_CHECK(tables->getAddressSpace() == AddressSpace::Global); // Host GPU address of entries.
@@ -84,6 +89,21 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
     auto tableHandle = as<IRDescriptorHandleType>(resources.iftEntry.handleField->getFieldType());
     SLANG_CHECK_ABORT(tableHandle);
     SLANG_CHECK(tableHandle->getResourceType()->getOp() == kIROp_MetalIntersectionFunctionTable);
+
+    for (auto role :
+         {MetalSBTEntryName::MissVFT,
+          MetalSBTEntryName::ClosestHitVFT,
+          MetalSBTEntryName::CallableVFT})
+    {
+        auto handle = as<IRDescriptorHandleType>(resources.getEntry(role)->getFieldType());
+        SLANG_CHECK_ABORT(handle);
+        SLANG_CHECK(handle->getResourceType()->getOp() == kIROp_MetalVisibleFunctionTable);
+    }
+    auto records =
+        as<IRPtrType>(resources.getEntry(MetalSBTEntryName::RecordBytes)->getFieldType());
+    SLANG_CHECK_ABORT(records);
+    SLANG_CHECK(records->getAddressSpace() == AddressSpace::Global);
+    SLANG_CHECK(records->getAccessQualifier() == AccessQualifier::Read);
 
     auto candidateField = resources.getEntry(MetalSBTEntryName::AnyHitResource);
     SLANG_CHECK(candidateField->getFieldType() == resources.candidateResources.type);
@@ -102,6 +122,41 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
         anyHitLayout->findOffsetAttr(LayoutResourceKind::MetalArgumentBufferElement)->getOffset() ==
         0); // Relative ID 0 occupies descriptor ID 5, without another buffer allocation.
     SLANG_CHECK(anyHitLayout->findOffsetAttr(LayoutResourceKind::Uniform)->getOffset() == 0);
+}
+
+SLANG_UNIT_TEST(metalPortableSBTKeepsPhysicalType)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    auto targetModule = env.checkModuleFromSource("metalSBTTarget", "");
+    SLANG_CHECK_ABORT(targetModule);
+    auto linkage = targetModule->getLinkage();
+    auto metal = linkage->addTarget(CodeGenTarget::Metal);
+    auto target = targetModule->getTargetProgram(linkage->targets[metal]);
+
+    IRFixtureBuilder fixture(env.getSessionImpl());
+    auto module = fixture.getModule();
+    IRBuilder builder(module);
+    builder.setInsertInto(module);
+    auto signature = builder.getFuncType(0, nullptr, builder.getVoidType());
+    auto sbt = createMetalSBTLayout(
+        module,
+        createDescriptorType(builder),
+        UInt(MetalRTTag::Instancing),
+        0,
+        signature,
+        signature,
+        signature,
+        createMetalRTCandidateResources(module, signature));
+    auto program = builder.createGlobalParam(sbt.physicalParameterBlockType);
+
+    // The ray header points into this exact SBT. Even the last pass must leave it alone
+    // because tables and records are single-level pointers inside an argument buffer.
+    using Policy = BufferElementTypeLoweringPolicyKind;
+    for (auto policy : {Policy::MetalParameterBlock, Policy::Metal, Policy::MetalPointerLowering})
+    {
+        lowerBufferElementTypeToStorageType(module, target, {policy});
+        SLANG_CHECK_ABORT(program->getDataType() == sbt.physicalParameterBlockType);
+    }
 }
 
 SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)

@@ -47,9 +47,9 @@ struct MetalSBTLayout : MetalRTArgumentBufferResources
 
     /// The Metal SBT argument buffer has six top-level entries in ABI order.
     /// 0. IFTArray points to an array of IFT handles indexed by ray type.
-    /// 1. MissVFT holds the Miss visible function table (VFT).
-    /// 2. ClosestHitVFT holds the ClosestHit VFT.
-    /// 3. CallableVFT holds the Callable VFT.
+    /// 1. MissVFT holds the Miss visible function table (VFT) handle.
+    /// 2. ClosestHitVFT holds the ClosestHit VFT handle.
+    /// 3. CallableVFT holds the Callable VFT handle.
     /// 4. RecordBytes points to the SBT record bytes.
     /// 5. AnyHitResource is an inline struct containing the procedural AnyHit VFT handle.
     /// We keep their IR field declarations in an array so code generation can look up each
@@ -64,8 +64,8 @@ MetalRTCandidateResources createMetalRTCandidateResources(
     IRModule* module,
     IRFuncType* anyHitSignature);
 
-/// Creates the fixed descriptor's IFT-array pointer, four VFTs, and records pointer. The AnyHit
-/// VFT is an inline candidate-resource subobject; the source descriptor type stays unchanged.
+/// Creates the physical SBT with two device pointers and four VFT handles. The AnyHit handle
+/// lives in an inline struct so the ray header can point to it across shader stages.
 MetalSBTLayout createMetalSBTLayout(
     IRModule* module,
     IRTraceProgramDescriptorType* sourceType,
