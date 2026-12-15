@@ -738,12 +738,17 @@ void lowerMetalPortableRayTracing(
     for (auto& pair : programDescriptors)
         resources.add(pair.second->sbtLayout);
 
-    // 5. Replace logical stage-input accesses with values supplied by the generated wrappers.
-    // For example, input.payload and input.record use wrapper arguments. Obtain launch indices
-    // and dimensions from compute-kernel parameters, then replace descriptor types and layouts
-    // with their concrete Metal representations. The later introduceExplicitGlobalContext pass
-    // supplies the shared global-resource pointers.
+    // 4. Replace stage input reads with parameters passed from the wrapper to invoke and its
+    // helpers. In step 1, createVisibleAdapter built the wrapper and recorded how to supply
+    // each property it found, such as input.payload. It left the getters in place so other
+    // adapters could still find them in shared helpers. We also wait until after lowerTrace
+    // and lowerCallable because a nested dispatch needs the launch index and dimensions even
+    // when the shader never reads them explicitly. Those two passes insert the missing reads.
     lowerVisibleStageInputs(module, adapters);
+
+    // 5. Supply the remaining launch queries from compute-kernel parameters and apply the Metal
+    // argument-buffer layouts. The later introduceExplicitGlobalContext pass supplies the shared
+    // global-resource pointers.
     lowerLaunchQueries(module);
     applyMetalSBTLayouts(module, resources, accelerationStructureLayouts);
 }

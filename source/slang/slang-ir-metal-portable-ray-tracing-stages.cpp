@@ -761,6 +761,37 @@ VisibleAdapter createVisibleAdapter(
     return result;
 }
 
+/// Replaces stage input getters in invoke and its helpers with parameters supplied by the wrapper.
+/// Consider a Miss shader whose Context.Payload is uint.
+///
+///     static void bump(in rt::MissInput<Context> input) { input.payload += 1; }
+///     static void invoke(in rt::MissInput<Context> input) { bump(input); }
+///
+/// createVisibleAdapter saved the wrapper in VisibleAdapter.function and a list of
+/// StageInputReplacement entries in VisibleAdapter.inputReplacements. Each entry records
+/// {op, resultType, value}. We match getters by opcode and IR result type, then use the
+/// value supplied by the calling wrapper. For input.payload the entry is
+///
+///     {kIROp_PortableRTGetPayload, getter->getDataType(), payloadPtr}
+///
+/// The getter returns a reference to uint. Each wrapper supplies its own payloadPtr, a
+/// thread uint* recovered from invocation->payload. We bind these pointers before visiting
+/// the getter in bump. addParameterAndUpdateCallers adds a pointer parameter to bump and
+/// then to its caller, invoke. It stops at the wrapper, which already has a binding.
+/// parameter.legalize then replaces the getter in bump with that function's new parameter.
+/// The resulting pseudocode omits the empty input arguments.
+///
+///     void bump(thread uint* p)   { *p += 1; }
+///     void invoke(thread uint* p) { bump(p); }
+///     void missWrapper(thread MissInvocationContext* invocation)
+///     {
+///         thread uint* payloadPtr = (thread uint*)invocation->payload;
+///         invoke(payloadPtr);
+///     }
+///
+/// We also group entries by the type of value because it determines the parameter type.
+/// For input.getInstanceIndex(i), the getter returns uint but the wrapper supplies an array
+/// pointer. We pass the pointer through the callers and replace the getter with a load at i.
 void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapters)
 {
     // Different stage contexts can replace the same logical getter through different pointer or
