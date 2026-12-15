@@ -18,14 +18,27 @@ void collectDescriptorTypes(IRInst* parent, List<IRTraceProgramDescriptorType*>&
 
 void eraseNativeRayTracingDescriptors(IRModule* module)
 {
-    // Consider a noinline helper taking Holder<Schema>, where Holder stores a descriptor and
-    // ordinary application data. Native trace calls do not read the descriptor, but the helper
-    // signature or a bound Holder can still retain its opaque type. Replace that type itself,
-    // rather than deleting only the globals used by trace calls, so nested fields and helper
-    // signatures agree with their zero-resource reflection layout.
+    // On DXR, Vulkan and OptiX, the host supplies the shader binding table (SBT) at dispatch.
+    // Once the compiler has read the schema, the shader needs no storage or binding for
+    // TraceProgramDescriptor. Consider this example from native-descriptor-erasure.slang.
     //
-    // Collect first: replacing a hoistable type can deduplicate other hoistable instructions,
-    // which would invalidate a walk that changes the instruction list as it visits it.
+    //     struct Parameters
+    //     {
+    //         rt::TraceProgramDescriptor<Schema, 1> program;
+    //         float scale;
+    //     }
+    //     ConstantBuffer<Parameters> parameters;
+    //     [noinline] float readScale(Parameters value) { return value.scale; }
+    //
+    // There is no trace call to rewrite here, yet the descriptor is still part of Parameters.
+    // Replacing every use of the descriptor type with void makes program a void field in the
+    // IR. When cleanUpVoidType removes that field, the buffer and readScale both see the
+    // same layout, with scale at byte offset zero as reflection reports.
+    //
+    //     struct Parameters { float scale; }
+    //
+    // Collect the types before rewriting them. replaceUsesWith can merge duplicate IR
+    // instructions and remove the next instruction we were about to visit.
     List<IRTraceProgramDescriptorType*> descriptors;
     collectDescriptorTypes(module->getModuleInst(), descriptors);
     IRBuilder builder(module);
