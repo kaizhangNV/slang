@@ -796,8 +796,8 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
 {
     // Different stage contexts can replace the same logical getter through different pointer or
     // path types. Partition by those canonical types rather than erasing their address spaces.
-    using Query = KeyValuePair<IROp, IRType*>;
-    using InputReplacementKey = KeyValuePair<Query, IRType*>;
+    using GetterKey = KeyValuePair<IROp, IRType*>;
+    using InputReplacementKey = KeyValuePair<GetterKey, IRType*>;
     List<InputReplacementKey> keys;
     HashSet<InputReplacementKey> seen;
     for (const auto& adapter : adapters)
@@ -809,15 +809,16 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
             if (seen.add(key))
                 keys.add(key);
         }
-    for (const auto& key : keys)
+    for (const auto& [getter, parameterType] : keys)
     {
-        PortableRTInvocationParameter parameter(module, key.value, "invocationValue");
+        const auto& [getterOp, getterResultType] = getter;
+        PortableRTInvocationParameter parameter(module, parameterType, "invocationValue");
         HashSet<IRFunc*> visited;
         List<IRInst*> operations;
         for (const auto& adapter : adapters)
             for (const auto& replacement : adapter.inputReplacements)
-                if (replacement.op == key.key.key && replacement.resultType == key.key.value &&
-                    replacement.value->getDataType() == key.value)
+                if (replacement.op == getterOp && replacement.resultType == getterResultType &&
+                    replacement.value->getDataType() == parameterType)
                 {
                     parameter.bind(adapter.function, replacement.value);
                     collectOperations(adapter.function, visited, operations);
@@ -827,7 +828,7 @@ void lowerVisibleStageInputs(IRModule* module, const List<VisibleAdapter>& adapt
         List<IRInst*> queries;
         for (auto operation : operations)
         {
-            if (operation->getOp() == key.key.key && operation->getDataType() == key.key.value)
+            if (operation->getOp() == getterOp && operation->getDataType() == getterResultType)
                 queries.add(operation);
         }
         for (auto operation : queries)
