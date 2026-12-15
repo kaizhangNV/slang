@@ -276,15 +276,25 @@ struct LayoutPhysicalizationContext
                     auto nominalField = key ? findStructField(structType, key) : nullptr;
                     if (!nominalField && structType == collectedGlobalParamsType)
                     {
-                        // Consider these globals:
+                        // Why can a layout entry have no matching field? Consider two globals.
+                        //
                         //     uint selectedMiss;
-                        //     rt::TraceProgramDescriptor<Schema> descriptor;
-                        // Collection puts only selectedMiss in GlobalParams, but keeps both
-                        // entries in its layout. The descriptor's own global still owns its
-                        // type and binding. Omit that redundant entry from the wrapper's
-                        // storage layout; rewriting the standalone global handles it instead.
-                        // Apply this to both element layouts so neither retains a runtime
-                        // global reference that explicit-global-context conversion could read.
+                        //     rt::TraceProgramDescriptor<Schema, 1> descriptor;
+                        //
+                        // collectGlobalUniformParameters packs only ordinary data into
+                        // GlobalParams. The host binds descriptor separately, so we get
+                        //
+                        //     struct GlobalParams { uint selectedMiss; }
+                        //     ConstantBuffer<GlobalParams> globalParams;
+                        //     rt::TraceProgramDescriptor<Schema, 1> descriptor;
+                        //
+                        // The pass attaches the original global layout to globalParams. That
+                        // layout still lists descriptor, but GlobalParams has no such field.
+                        // This is why nominalField is null. Skip the descriptor entry in both
+                        // the element layout and the layout with container offsets applied.
+                        // The separate descriptor global keeps its binding and gets its own
+                        // layout update. A leftover reference to that global in either layout
+                        // could make introduceExplicitGlobalContext treat it as a shader read.
                         SLANG_RELEASE_ASSERT(!oldFieldLayout->getTypeLayout()->findSizeAttr(
                             LayoutResourceKind::Uniform));
                         changed = true;
