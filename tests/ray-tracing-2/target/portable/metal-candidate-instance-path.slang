@@ -14,24 +14,47 @@ struct HitContext : rt::IHitContext
     typealias AS = rt::MultiLevelAccelerationStructure<LEVELS>;
     typealias Payload = uint;
     typealias Record = void;
+
+    // Both runs generate a triangle callback. With LEVELS=1 the ray goes straight to
+    // the primitive AS, so the callback has no instancing tag.
+    // PRIMITIVE: intersection(triangle, metal::raytracing::triangle_data, metal::raytracing::curve_data)
+    // PROVIDER-DAG: intersection(triangle,
     typealias Primitive = rt::TrianglePrimitive;
 }
 
 [noinline]
 uint readPath(in rt::AnyHitInput<HitContext> input)
 {
+    // A primitive AS has an empty path. With LEVELS=3, the callback copies Metal's
+    // instance indices and application-defined IDs into separate arrays for readPath.
+    // PRIMITIVE-NOT: instance_id
+    // PRIMITIVE-NOT: user_instance_id
+    // PROVIDER-DAG: instance_id
+    // PROVIDER-DAG: user_instance_id
+    // PROVIDER-DAG: instanceIndices
+    // PROVIDER-DAG: instanceIDs
     uint value = input.instanceCount;
     for (uint level = 0; level < input.instanceCount; ++level)
         value += input.getInstanceIndex(level) + input.getInstanceID(level);
-    // Without instancing these are identity matrices, not nonexistent native builtin parameters.
+
+    // Without instances, object and world space coincide. The compiler supplies identity
+    // matrices. With instancing, Metal passes both transforms to the callback.
+    // PRIMITIVE-NOT: object_to_world_transform
+    // PRIMITIVE-NOT: world_to_object_transform
+    // PROVIDER-DAG: object_to_world_transform
+    // PROVIDER-DAG: world_to_object_transform
     return value + uint(input.objectToWorld[0][0] + input.worldToObject[2][2]);
 }
 
 struct AnyHit : rt::IAnyHitShader
 {
     typealias Context = HitContext;
+    // Even when compiled separately, AnyHit needs the instance path to find its SBT record.
+    // PROVIDER-DAG: portableRTInstanceContribution
+
     static void invoke(in rt::AnyHitInput<Context> input)
     {
+        // PROVIDER-DAG: readPath
         input.payload += readPath(input);
     }
 }
@@ -46,6 +69,8 @@ struct HitGroup : rt::IHitGroup
 
 struct Schema : rt::ITraceProgramSchema
 {
+    // Three AS levels allow up to two instances before the ray reaches the primitive AS.
+    // MULTI-DAG: max_levels<3>
     typealias AS = rt::MultiLevelAccelerationStructure<LEVELS>;
     typealias HitGroups = rt::HitGroupList<HitGroup>;
     typealias MissShaders = rt::EmptyMissShaderList;
@@ -65,6 +90,13 @@ void RayGeneration()
     ray.instanceMask = 255;
     uint payload = 0;
     rt::RayTracer<Schema> tracer;
+
+    // For the committed hit, walk the instance indices starting at word zero of the
+    // selected scene's metadata. The SBT record buffer has its own, separate offsets.
+    // MULTI-DAG: metal::array_ref<uint>
+    // MULTI-DAG: uint nodeOrContribution{{[^=]*}} = 0U;
+    // MULTI-DAG: *(instanceContributionMetadata{{.*}} + (nodeOrContribution{{.*}} +
+
     // AnyHit and the committed hit both walk the instance path to find the same record.
     // When compiled together they should call the same lookup function.
     // COMBINED-DAG: uint [[LOOKUP:portableRTInstanceContribution_[0-9]+]]({{.*}}metal::array_ref<uint>
@@ -73,24 +105,3 @@ void RayGeneration()
     tracer.trace(ray, scene, program, payload);
     output[0] = payload;
 }
-
-// PRIMITIVE: intersection(triangle, metal::raytracing::triangle_data, metal::raytracing::curve_data)
-// PRIMITIVE-NOT: instance_id
-// PRIMITIVE-NOT: user_instance_id
-// PRIMITIVE-NOT: object_to_world_transform
-// PRIMITIVE-NOT: world_to_object_transform
-// MULTI-DAG: max_levels<3>
-// MULTI-DAG: metal::array_ref<uint>
-// Both committed hits and candidate callbacks walk the selected AS metadata from word zero.
-// The trie must not read a section offset from the program's records buffer.
-// MULTI-DAG: uint nodeOrContribution{{[^=]*}} = 0U;
-// MULTI-DAG: *(instanceContributionMetadata{{.*}} + (nodeOrContribution{{.*}} +
-// PROVIDER-DAG: portableRTInstanceContribution
-// PROVIDER-DAG: intersection(triangle,
-// PROVIDER-DAG: instance_id
-// PROVIDER-DAG: user_instance_id
-// PROVIDER-DAG: object_to_world_transform
-// PROVIDER-DAG: world_to_object_transform
-// PROVIDER-DAG: readPath
-// PROVIDER-DAG: instanceIndices
-// PROVIDER-DAG: instanceIDs
