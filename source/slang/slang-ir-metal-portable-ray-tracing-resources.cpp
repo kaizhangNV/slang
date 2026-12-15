@@ -378,20 +378,47 @@ void collectVarLayoutDecorations(IRInst* parent, List<IRLayoutDecoration*>& resu
 }
 } // namespace
 
-void applyMetalSBTLayouts(
+/// Replaces TraceProgramDescriptor types with Metal parameter blocks and updates the IR layout
+/// of both shader binding table (SBT) and acceleration structure (AS) argument buffers.
+///
+/// Consider these globals from metal-fixed-descriptor-layout.slang.
+///
+///     rt::AccelerationStructure scene;
+///     rt::TraceProgramDescriptor<Schema, 2> program;
+///
+/// lowerAccelerateStructures already replaced the type of scene so lowerTrace could load the
+/// native AS and its instance contribution metadata together. createMetalSBTLayout built the
+/// replacement type for program, but the trace and callShader loops still needed its original
+/// type to look up the schema in programDescriptors. After replacing that type here, the
+/// two globals look like this in conceptual Slang.
+///
+///     ParameterBlock<PortableRTAccelerationStructureResources> scene;
+///     ParameterBlock<PortableRTDescriptorResources> program;
+///
+/// Replacing an IR type leaves the variable's layout metadata unchanged. Suppose scene and
+/// program were assigned buffer(1) and buffer(2). Both bindings must stay where they are.
+/// Inside buffer(1), the native AS is at byte 0 and the metadata pointer is at byte 8. Inside
+/// buffer(2), the IFT array pointer is at byte 0 and the SBT records pointer is at byte 32.
+///
+/// lowerTrace uses field keys, so it does not need these offsets when the AS type changes.
+/// Waiting lets rewriteVarLayout update both layouts in one walk, even when a struct contains
+/// both scene and program. It preserves the outer bindings and describes the fields inside
+/// each argument buffer for later Metal lowering.
+void applyMetalRTArgumentBufferLayouts(
     IRModule* module,
-    const List<MetalSBTLayout>& resources,
-    const List<MetalRTArgumentBufferResources>& additionalResources)
+    const List<MetalSBTLayout>& sbtLayouts,
+    const List<MetalRTArgumentBufferResources>& accelerationStructureLayouts)
 {
-    List<MetalRTArgumentBufferResources> argumentBuffers = additionalResources;
+    List<MetalRTArgumentBufferResources> argumentBuffers = accelerationStructureLayouts;
     // Ordinary replacement updates and deduplicates all dependent types, including pointers,
     // tuples, helper signatures, and fields. No separate SSA propagation graph is necessary.
-    for (const auto& resource : resources)
+    for (const auto& sbtLayout : sbtLayouts)
     {
-        resource.sourceType->replaceUsesWith(resource.physicalParameterBlockType);
-        resource.sourceType->removeAndDeallocate();
-        argumentBuffers.add(resource);
+        sbtLayout.sourceType->replaceUsesWith(sbtLayout.physicalParameterBlockType);
+        sbtLayout.sourceType->removeAndDeallocate();
+        argumentBuffers.add(sbtLayout);
     }
+
     List<IRLayoutDecoration*> decorations;
     collectVarLayoutDecorations(module->getModuleInst(), decorations);
     LayoutPhysicalizationContext context(module, argumentBuffers);

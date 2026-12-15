@@ -76,14 +76,12 @@ MetalSBTLayout createMetalSBTLayout(
     IRFuncType* callableSignature,
     const MetalRTCandidateResources& candidateResources);
 
-/// Replaces the listed opaque descriptor types and their existing storage layouts in one walk.
-/// Concrete type/layout pairs distinguish shared field keys in different generic specializations.
-/// Existing bindings and array strides remain authoritative; only the opaque buffer's private
-/// contents become visible to target legalization. Source descriptor pointers are invalid
-/// afterward.
-void applyMetalSBTLayouts(
+/// Replaces the source descriptor types and updates the layouts of SBT and AS argument buffers
+/// while preserving existing bindings and array strides. The AS types have already been lowered.
+/// Each sbtLayout.sourceType pointer is invalid after this call.
+void applyMetalRTArgumentBufferLayouts(
     IRModule* module,
-    const List<MetalSBTLayout>& resources,
-    const List<MetalRTArgumentBufferResources>& additionalResources = {});
+    const List<MetalSBTLayout>& sbtLayouts,
+    const List<MetalRTArgumentBufferResources>& accelerationStructureLayouts = {});
 
 } // namespace Slang

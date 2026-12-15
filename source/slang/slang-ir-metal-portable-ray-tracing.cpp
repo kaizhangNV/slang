@@ -623,6 +623,8 @@ void lowerMetalPortableRayTracing(
     RayDataTypeCache rayDataTypeCache;
     rayDataTypeCache.header = createRayDataHeader(module, candidateResources);
     auto invocationContexts = createInvocationContexts(module);
+    // Selected stage exports own the native candidate callbacks. A tracing entry selects the
+    // host's IFT to invoke them during traversal.
     auto adapters = createMetalStageAdapters(
         module,
         targetProgram,
@@ -732,12 +734,6 @@ void lowerMetalPortableRayTracing(
         lowerCallable(module, call, *programDescriptors.tryGetValue(type)->Ptr());
     }
 
-    // Native candidate callbacks belong to selected stage exports. A tracing entry only
-    // selects the host's IFT; it does not generate schema-owned dispatch functions.
-    List<MetalSBTLayout> resources;
-    for (auto& pair : programDescriptors)
-        resources.add(pair.second->sbtLayout);
-
     // 4. Replace stage input reads with parameters passed from the wrapper to invoke and its
     // helpers. In step 1, createVisibleAdapter built the wrapper and recorded how to supply
     // each property it found, such as input.payload. It left the getters in place so other
@@ -746,11 +742,16 @@ void lowerMetalPortableRayTracing(
     // when the shader never reads them explicitly. Those two passes insert the missing reads.
     lowerVisibleStageInputs(module, adapters);
 
-    // 5. Supply the remaining launch queries from compute-kernel parameters and apply the Metal
-    // argument-buffer layouts. The later introduceExplicitGlobalContext pass supplies the shared
-    // global-resource pointers.
+    // Supply the remaining launch queries from compute-kernel parameters. The later
+    // introduceExplicitGlobalContext pass supplies the shared global-resource pointers.
     lowerLaunchQueries(module);
-    applyMetalSBTLayouts(module, resources, accelerationStructureLayouts);
+
+    // 5. The dispatch loops have finished looking up schemas by descriptor type. Replace those
+    // types now and update the SBT and AS argument-buffer layouts in one walk of the module.
+    List<MetalSBTLayout> sbtLayouts;
+    for (auto& pair : programDescriptors)
+        sbtLayouts.add(pair.second->sbtLayout);
+    applyMetalRTArgumentBufferLayouts(module, sbtLayouts, accelerationStructureLayouts);
 }
 
 } // namespace Slang
