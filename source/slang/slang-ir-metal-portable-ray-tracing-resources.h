@@ -79,7 +79,7 @@ MetalSBTLayout createMetalSBTLayout(
 /// Replaces the source descriptor types and updates the layouts of SBT and AS argument buffers
 /// while preserving existing bindings and array strides. The AS types have already been lowered.
 /// Each sbtLayout.sourceType pointer is invalid after this call.
-void applyMetalRTArgumentBufferLayouts(
+void applyArgumentBufferLayouts(
     IRModule* module,
     const List<MetalSBTLayout>& sbtLayouts,
     const List<MetalRTArgumentBufferResources>& accelerationStructureLayouts = {});

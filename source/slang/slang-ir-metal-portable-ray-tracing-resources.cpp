@@ -404,7 +404,7 @@ void collectVarLayoutDecorations(IRInst* parent, List<IRLayoutDecoration*>& resu
 /// Waiting lets rewriteVarLayout update both layouts in one walk, even when a struct contains
 /// both scene and program. It preserves the outer bindings and describes the fields inside
 /// each argument buffer for later Metal lowering.
-void applyMetalRTArgumentBufferLayouts(
+void applyArgumentBufferLayouts(
     IRModule* module,
     const List<MetalSBTLayout>& sbtLayouts,
     const List<MetalRTArgumentBufferResources>& accelerationStructureLayouts)

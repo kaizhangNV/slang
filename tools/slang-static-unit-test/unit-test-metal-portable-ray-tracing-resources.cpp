@@ -191,7 +191,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
         global,
         createBinding(builder, groupBuilder.build(), LayoutResourceKind::MetalBuffer, 7, 3));
 
-    applyMetalRTArgumentBufferLayouts(module, resources);
+    applyArgumentBufferLayouts(module, resources);
 
     auto varLayout = cast<IRVarLayout>(global->findDecoration<IRLayoutDecoration>()->getLayout());
     auto binding = varLayout->findOffsetAttr(LayoutResourceKind::MetalBuffer);
@@ -296,7 +296,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorGlobalLayoutOnlyKeys)
     builder.setInsertInto(descriptorGetter);
     builder.emitBlock();
     builder.emitReturn(descriptor);
-    applyMetalRTArgumentBufferLayouts(module, resources);
+    applyArgumentBufferLayouts(module, resources);
 
     auto layout = cast<IRVarLayout>(collected->findDecoration<IRLayoutDecoration>()->getLayout());
     auto group = cast<IRParameterGroupTypeLayout>(layout->getTypeLayout());

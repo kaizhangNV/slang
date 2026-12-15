@@ -751,7 +751,7 @@ void lowerMetalPortableRayTracing(
     List<MetalSBTLayout> sbtLayouts;
     for (auto& pair : programDescriptors)
         sbtLayouts.add(pair.second->sbtLayout);
-    applyMetalRTArgumentBufferLayouts(module, sbtLayouts, accelerationStructureLayouts);
+    applyArgumentBufferLayouts(module, sbtLayouts, accelerationStructureLayouts);
 }
 
 } // namespace Slang
