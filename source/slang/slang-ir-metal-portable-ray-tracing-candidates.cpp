@@ -87,6 +87,10 @@ struct CandidateStateLayout
     Dictionary<IROp, IRStructKey*> inputs;
 };
 
+/// Describes one built-in parameter of the generated Metal `[[intersection]]` function.
+/// For `uint geometryID [[geometry_id]]`, `type` is the IR type for `uint`, `semantic` is
+/// `"geometry_id"`, and `operation` is `kIROp_MetalRTGetGeometryIndex`, the getter opcode for
+/// `input.geometryIndex`. Parameters without a corresponding getter use `kIROp_Invalid`.
 struct CandidateParameter
 {
     IRType* type;
