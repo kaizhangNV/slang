@@ -933,13 +933,20 @@ struct LoweredElementTypeContext
 
     LoweredElementTypeInfo getLoweredTypeInfo(IRType* type, TypeLoweringConfig config)
     {
-        // If `type` is already a lowered type, no more lowering is required.
         LoweredElementTypeInfo info;
-        // Nested physical types need the same protection as top-level buffer elements. For
-        // example, a descriptor embeds an already physical candidate-resource struct while ray
-        // data stores a pointer to it. Cloning that unchanged subobject gives the pointer and
-        // its target different nominal types. A late policy may still reprocess physical types
-        // when it needs to lower their contents, such as pointer fields on Metal.
+
+        // When lowering a struct, reuse the physical type of any field that needs no further
+        // conversion. For example, the Metal ray header points to the field in the shader
+        // binding table (SBT) that holds the AnyHit table handle.
+        //
+        //     rayData.header.candidateResources = &sbt.candidateResources;
+        //
+        // The header expects a CandidateResources*. If we create a new struct type for the
+        // SBT field, the pointer on the right has the wrong type, even if the two structs
+        // have identical layouts.
+        //
+        // Some passes still need to inspect physical types. For example, Metal pointer
+        // lowering must visit a struct if it contains pointer fields.
         if (type->findDecoration<IRPhysicalTypeDecoration>() &&
             (leafTypeLoweringPolicy->shouldSkipPhysicalTypes() ||
              !leafTypeLoweringPolicy->needsElementLowering(type)))
