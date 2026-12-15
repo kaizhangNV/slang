@@ -32,11 +32,23 @@ struct ClosestHit : rt::IClosestHitShader
     }
 }
 
+// AnyHit compiles separately. Its triangle callback must use the same motion tags as
+// the intersection function table that RayGeneration passes to Metal.
 struct AnyHit : rt::IAnyHitShader
 {
     typealias Context = HitContext;
+    // INSTANCE_PROVIDER-DAG: intersection(triangle, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion)
+    // INSTANCE_PROVIDER-DAG: AnyHit_anyhit(
+    // INSTANCE_PROVIDER-DAG: ray_data
+    // COMBINED_PROVIDER-DAG: intersection(triangle, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion)
+    // COMBINED_PROVIDER-DAG: AnyHit_anyhit(
+    // COMBINED_PROVIDER-DAG: ray_data
+
     static void invoke(in rt::AnyHitInput<Context> input)
     {
+        // Metal reads input.time from the ray data header, so no time query should remain.
+        // INSTANCE_PROVIDER-NOT: metalRTGetRayTime
+        // COMBINED_PROVIDER-NOT: metalRTGetRayTime
         if (input.time < 0.25)
             input.ignoreHit();
         input.payload += input.time;
@@ -70,16 +82,23 @@ struct Schema : rt::ITraceProgramSchema
 
 struct Parameters
 {
+    // Both modes allow instances to move. Only the combined mode also lets primitives move.
+    // INSTANCE-DAG: acceleration_structure<metal::raytracing::instancing, metal::raytracing::instance_motion>
+    // COMBINED-DAG: acceleration_structure<metal::raytracing::instancing, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
     SceneAS scene;
     float time;
 }
 
 ParameterBlock<Parameters> parameters;
+
+// The schema selects the motion tags for the intersection function table in the SBT.
+// INSTANCE-DAG: intersection_function_table<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion>
+// COMBINED-DAG: intersection_function_table<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
 rt::TraceProgramDescriptor<Schema, 1> program;
+
 RWStructuredBuffer<float> output;
 
-// The selected motion signature must reach the actual bound resource and this retained helper,
-// not just the final trace operand. Time is observed by candidate, hit, and miss dispatch.
+// Pass the scene through a helper so its motion tags must survive a parameter and a return value.
 [noinline]
 SceneAS forwardScene(SceneAS scene)
 {
@@ -93,30 +112,23 @@ void RayGeneration()
     ray.ray.Direction = float3(0, 0, 1);
     ray.ray.TMax = 10;
     ray.instanceMask = 255;
+
+    // The host supplies the sample time for this ray in both motion modes.
+    // INSTANCE-DAG: float time_
+    // COMBINED-DAG: float time_
     ray.time = parameters.time;
+
     float payload = 0;
     rt::RayTracer<Schema> tracer;
+
+    // The intersector needs the same motion tags as the table and its AnyHit callback.
+    // INSTANCE-DAG: intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion>
+    // COMBINED-DAG: intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
+    // In both modes, intersect() takes the sample time between the instance mask and the table.
+    // INSTANCE-DAG: instanceMask_{{[0-9]+}}, {{.*}}time_{{[0-9]+}}, {{.*}}table_
+    // COMBINED-DAG: instanceMask_{{[0-9]+}}, {{.*}}time_{{[0-9]+}}, {{.*}}table_
+    // INSTANCE-NOT: metalRTGetRayTime
+    // COMBINED-NOT: metalRTGetRayTime
     tracer.trace(ray, forwardScene(parameters.scene), program, payload);
     output[0] = payload;
 }
-
-// INSTANCE-DAG: acceleration_structure<metal::raytracing::instancing, metal::raytracing::instance_motion>
-// INSTANCE-DAG: intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion>
-// INSTANCE-DAG: intersection_function_table<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion>
-// INSTANCE-DAG: float time_
-// INSTANCE_PROVIDER-DAG: intersection(triangle, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::instance_motion)
-// INSTANCE-DAG: instanceMask_{{[0-9]+}}, {{.*}}time_{{[0-9]+}}, {{.*}}table_
-// INSTANCE-NOT: metalRTGetRayTime
-// INSTANCE_PROVIDER-DAG: AnyHit_anyhit(
-// INSTANCE_PROVIDER-DAG: ray_data
-// INSTANCE_PROVIDER-NOT: metalRTGetRayTime
-// COMBINED-DAG: acceleration_structure<metal::raytracing::instancing, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
-// COMBINED-DAG: intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
-// COMBINED-DAG: intersection_function_table<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion>
-// COMBINED-DAG: float time_
-// COMBINED_PROVIDER-DAG: intersection(triangle, metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data, metal::raytracing::primitive_motion, metal::raytracing::instance_motion)
-// COMBINED-DAG: instanceMask_{{[0-9]+}}, {{.*}}time_{{[0-9]+}}, {{.*}}table_
-// COMBINED-NOT: metalRTGetRayTime
-// COMBINED_PROVIDER-DAG: AnyHit_anyhit(
-// COMBINED_PROVIDER-DAG: ray_data
-// COMBINED_PROVIDER-NOT: metalRTGetRayTime
