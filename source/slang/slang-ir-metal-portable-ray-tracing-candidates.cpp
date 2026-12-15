@@ -903,7 +903,27 @@ void initializeInstancePath(
     }
 }
 
-IRInst* getRecordAddress(
+/// Emit the address of the candidate's hit-group record in the shader binding table (SBT).
+///
+/// Metal supplies the candidate's geometry index and, for instanced scenes, its instance
+/// index or path. The remaining inputs come from the ray data header filled by `lowerTrace`.
+///
+/// First compute the index within the hit section, in records.
+///
+///     index = instanceContribution + geometry * geometryStride + offset
+///
+/// The generated `contribution` function looks up the instance's first record index in the
+/// selected AS's metadata. Without instancing, the contribution is zero. The trace supplies
+/// the ray type (`offset`) and the number of records to advance per geometry (`geometryStride`).
+/// This stride is `rayTypeCount` for PerGeometry and zero for SharedAcrossGeometries.
+/// For example, with two records per geometry and an instance contribution of 8, geometry 3
+/// and ray type 1 select record 8 + 3 * 2 + 1 = 15.
+///
+/// Then convert the index to a byte address. The program descriptor supplies the record
+/// buffer and the compiler computes one fixed `hitRecordStride` in bytes for all hit groups.
+///
+///     address = byteBase(records) + records[0] + index * hitRecordStride
+IRInst* getSBTRecordAddress(
     IRBuilder& builder,
     IRInst* header,
     const RayDataHeader& headerType,
@@ -912,6 +932,8 @@ IRInst* getRecordAddress(
     IRFunc* contribution)
 {
     auto uintType = builder.getUIntType();
+    // `records` points to the whole SBT record buffer. The host writes the byte offsets of
+    // the hit, miss and callable sections into its first three uints, in that order.
     auto records = loadField(builder, header, headerType.recordsKey);
     auto offset = loadField(builder, header, headerType.sbtOffsetKey);
     auto geometryStride = loadField(builder, header, headerType.sbtStrideKey);
@@ -1219,7 +1241,10 @@ static void createNativeCandidateCallback(
     builder.emitStore(context, builder.emitDefaultConstruct(state.type));
     storeField(builder, context, state.rayData, rayData);
     auto instance = values.tryGetValue(kIROp_MetalRTGetInstanceIndex);
-    auto record = getRecordAddress(
+    // Combine this candidate's geometry and instance with the trace's ray type to find its
+    // SBT record. The procedural path reads the AnyHit VFT index from the record header.
+    // Skip that header when storing the address of the shader's input.record bytes.
+    auto record = getSBTRecordAddress(
         builder,
         rayHeader,
         header,
