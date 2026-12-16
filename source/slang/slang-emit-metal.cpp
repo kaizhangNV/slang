@@ -540,7 +540,7 @@ void MetalSourceEmitter::emitMetalRTCallDispatch(IRMetalRTCallDispatch* callShad
         case MetalRTInvocationField::Records:
             argument = callShader->getRecords();
             break;
-        case MetalRTInvocationField::GlobalResources:
+        case MetalRTInvocationField::SharedGlobalResources:
             m_writer->emit("(thread uchar*)");
             argument = callShader->getGlobalContext();
             break;
@@ -725,7 +725,7 @@ void MetalSourceEmitter::emitMetalRTTraceInvocationContext(
         case MetalRTInvocationField::DispatchDimensions:
             argument = trace->getDispatchRaysDimensions();
             break;
-        case MetalRTInvocationField::GlobalResources:
+        case MetalRTInvocationField::SharedGlobalResources:
             m_writer->emit("(thread uchar*)");
             argument = trace->getGlobalContext();
             break;

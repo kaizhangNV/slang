@@ -50,7 +50,7 @@ struct Callable : rt::ICallableShader
 // METAL: [[INCREMENT]]([[DATA]]);
 // METAL: *[[DATA]] = *[[DATA]] + rt_CallableInput_dispatchRaysIndex_get{{[_0-9]*}}([[INVOKE_INDEX]]).x;
 // METAL: struct [[CONTEXT_TYPE:CallableInvocationContext_[0-9]+]]
-// METAL: uchar thread* globalResources_{{[0-9]+}};
+// METAL: uchar thread* sharedGlobalResources_{{[0-9]+}};
 // METAL: visible]] void Callable_callable([[CONTEXT_TYPE]] thread* [[CONTEXT:invocation_[0-9]+]])
 // METAL: [[INVOKE]]([[CONTEXT]]->dispatchRaysIndex_{{[0-9]+}}, (uint thread*)((ulong)([[CONTEXT]]->data_{{[0-9]+}})));
 

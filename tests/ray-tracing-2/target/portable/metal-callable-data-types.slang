@@ -131,7 +131,7 @@ void RayGeneration()
 // FLOAT: uchar device* recordData_{{[0-9]+}};
 // FLOAT: uint constant* descriptorResources_{{[0-9]+}};
 // FLOAT: const uint device* records_{{[0-9]+}};
-// FLOAT: uchar thread* globalResources_{{[0-9]+}};
+// FLOAT: uchar thread* sharedGlobalResources_{{[0-9]+}};
 // FLOAT: visible]] void FloatCallable_callable([[CONTEXT_TYPE]] thread* [[CONTEXT:invocation_[0-9]+]])
 // FLOAT: FloatCallable_invoke{{.*}}((float thread*)((ulong)([[CONTEXT]]->data_{{[0-9]+}})));
 // FLOAT-NOT: [[CONTEXT]]->

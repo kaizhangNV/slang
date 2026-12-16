@@ -75,7 +75,7 @@ struct StandaloneCallable : rt::ICallableShader
 
 // MISS: updateMiss
 // MISS: visible]] void StandaloneMiss_miss(MissInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
-// MISS: [[CONTEXT]]->globalResources_
+// MISS: [[CONTEXT]]->sharedGlobalResources_
 // MISS: [[CONTEXT]]->recordData_
 // MISS: StandaloneMiss_invoke_
 // MISS-NOT: kernel]]

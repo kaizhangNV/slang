@@ -78,7 +78,7 @@ enum class MetalRTInvocationField : UInt
     RayFlags,
     DispatchIndex,
     DispatchDimensions,
-    GlobalResources,
+    SharedGlobalResources,
 };
 
 /// Selects the native geometry annotation or an intersector geometry assumption. Unknown means

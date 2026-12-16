@@ -59,8 +59,8 @@ static IRLoad* getContextTestResourceLoad(IRFunc* function)
         if (!address || address->getBase() != function->getFirstParam())
             continue;
         auto role = address->getField()->findDecoration<IRMetalRTInvocationFieldDecoration>();
-        if (role &&
-            getIntVal(role->getRole()) == IRIntegerValue(MetalRTInvocationField::GlobalResources))
+        if (role && getIntVal(role->getRole()) ==
+                        IRIntegerValue(MetalRTInvocationField::SharedGlobalResources))
             return load;
     }
     return nullptr;

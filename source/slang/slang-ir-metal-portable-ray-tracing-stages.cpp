@@ -352,9 +352,9 @@ List<InvocationFieldInfo> getVisibleContextFields(
              builder.getDefaultBufferLayoutType()),
          "records"});
     result.add(
-        {MetalRTInvocationField::GlobalResources,
+        {MetalRTInvocationField::SharedGlobalResources,
          builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal),
-         "globalResources"});
+         "sharedGlobalResources"});
     return result;
 }
 
@@ -398,9 +398,9 @@ List<InvocationFieldInfo> getCallableContextFields(
              builder.getDefaultBufferLayoutType()),
          "records"});
     result.add(
-        {MetalRTInvocationField::GlobalResources,
+        {MetalRTInvocationField::SharedGlobalResources,
          builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal),
-         "globalResources"});
+         "sharedGlobalResources"});
     return result;
 }
 

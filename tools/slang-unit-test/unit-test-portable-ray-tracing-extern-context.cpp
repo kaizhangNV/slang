@@ -157,7 +157,7 @@ SLANG_UNIT_TEST(portableRayTracingExternContextNativeLink)
                 SLANG_CHECK(text.indexOf(toSlice("void thread* payload")) >= 0);
                 SLANG_CHECK(text.indexOf(toSlice("void thread* attributes")) >= 0);
                 SLANG_CHECK(text.indexOf(toSlice("float distance")) >= 0);
-                SLANG_CHECK(text.indexOf(toSlice("uchar thread* globalResources")) >= 0);
+                SLANG_CHECK(text.indexOf(toSlice("uchar thread* sharedGlobalResources")) >= 0);
                 SLANG_CHECK(text.indexOf(toSlice("[[kernel]]")) < 0);
                 if (strcmp(selection, "ExternalHit") == 0)
                 {

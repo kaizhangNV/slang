@@ -1114,7 +1114,7 @@ static VisibleAdapter createCandidateImplementation(
         PortableRTInvocationParameter globalsParameter(
             module,
             globals->getDataType(),
-            "globalResources");
+            "sharedGlobalResources");
         PortableRTInvocationParameter tableParameter(
             module,
             anyHitTable->getDataType(),

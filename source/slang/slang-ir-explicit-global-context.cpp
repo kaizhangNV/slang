@@ -153,15 +153,19 @@ struct IntroduceExplicitGlobalContextPass
     // its own mutable globals, such as scratch, in its private KernelContext.
     //
     //     struct MetalSharedGlobalResources { Buffer background; };
-    //     struct KernelContext { MetalSharedGlobalResources* globalResources; uint scratch; };
+    //     struct KernelContext
+    //     {
+    //         MetalSharedGlobalResources* sharedGlobalResources;
+    //         uint scratch;
+    //     };
 
     // The IR struct type for MetalSharedGlobalResources.
     IRStructType* sharedGlobalResourceStructType = nullptr;
 
-    // The IR type of the globalResources field, a thread pointer to MetalSharedGlobalResources.
+    // The sharedGlobalResources field is a thread pointer to MetalSharedGlobalResources.
     IRPtrType* sharedGlobalResourceStructPtr = nullptr;
 
-    // The field key for KernelContext::globalResources. Use it to load the pointer above.
+    // Use this key to load KernelContext::sharedGlobalResources.
     IRStructKey* sharedGlobalResourceStructKey = nullptr;
 
     struct GlobalParamInfo
@@ -400,9 +404,9 @@ struct IntroduceExplicitGlobalContextPass
         m_contextStructPtrType = builder.getPtrType(m_contextStructType, getAddressSpaceOfLocal());
 
 
-        // Only the pointer to MetalSharedGlobalResources crosses a Metal function table call.
-        // Build its fields first so the loop below can skip these parameters when creating
-        // the private fields of KernelContext.
+        // A Metal function table call passes sharedGlobalResources alongside the stage inputs.
+        // Put the shared bindings in MetalSharedGlobalResources so the caller can pass that
+        // pointer without exposing its private globals.
         if (m_sharedGlobalParams.getCount())
         {
             sharedGlobalResourceStructType = builder.createStructType();
@@ -414,7 +418,7 @@ struct IntroduceExplicitGlobalContextPass
             sharedGlobalResourceStructKey = builder.createStructKey();
             builder.addNameHintDecoration(
                 sharedGlobalResourceStructKey,
-                toSlice("globalResources"));
+                toSlice("sharedGlobalResources"));
             builder.createStructField(
                 m_contextStructType,
                 sharedGlobalResourceStructKey,
@@ -432,7 +436,7 @@ struct IntroduceExplicitGlobalContextPass
         for (auto globalParam : m_globalParams)
         {
             // Shared global parameters already have fields in MetalSharedGlobalResources.
-            // KernelContext accesses them through its globalResources pointer, so we
+            // KernelContext accesses them through its sharedGlobalResources pointer, so we
             // don't need to create individual fields for them again.
             if (isSharedGlobalParameter(globalParam.globalParam))
                 continue;
@@ -468,7 +472,7 @@ struct IntroduceExplicitGlobalContextPass
 
         // Give each shader invocation through a VFT its own KernelContext for private globals.
         // For example, RayGeneration passes Miss a MissInvocationContext containing the
-        // payload and record addresses as well as the globalResources pointer. Miss stores
+        // payload and record addresses as well as the sharedGlobalResources pointer. Miss stores
         // that pointer in its own KernelContext so both shaders can read the same background
         // buffer while each has its own scratch variable.
         for (auto function : m_metalVFT)
@@ -547,7 +551,7 @@ struct IntroduceExplicitGlobalContextPass
         // Is this field a pointer to the actual value?
         // For groupshared variables, this will be true.
         bool needDereference = false;
-        // A shared field lives in context->globalResources. Other keys index context itself.
+        // A shared field lives in context->sharedGlobalResources. Other keys index context itself.
         bool isSharedResource = false;
     };
     Dictionary<IRInst*, ContextFieldInfo> m_mapInstToContextFieldInfo;
@@ -593,10 +597,7 @@ struct IntroduceExplicitGlobalContextPass
         return parameter->findDecoration<IRMetalRTSharedGlobalResourceDecoration>() != nullptr;
     }
 
-    // A parameter can split into several bindings. For example, a constant buffer containing
-    // a float and a TraceProgramDescriptor produces a buffer for the float and an SBT argument
-    // buffer. Both inherit the original parameter's ordering index. Use their Metal bindings
-    // to break the tie so RayGeneration and Miss agree on every field offset.
+    // A binding index is local to a resource kind and space.
     struct ResourceBinding
     {
         LayoutResourceKind kind;
@@ -623,6 +624,18 @@ struct IntroduceExplicitGlobalContextPass
         SLANG_UNEXPECTED("a shared Metal resource must have its ProgramLayout binding");
     }
 
+    // Separately compiled RayGeneration and Miss shaders can discover globals in different
+    // orders. They share a pointer to MetalSharedGlobalResources, so both must place each
+    // field at the same offset.
+    //
+    // Sort first by the index that preserveMetalRTGlobalResources assigned to each original
+    // parameter in IRMetalRTSharedGlobalResourceDecoration. Resource legalization can split
+    // one parameter into several bindings that all inherit that index. Break ties by resource
+    // kind, then binding space, then binding index.
+    //
+    // For example, a constant buffer containing a float and a TraceProgramDescriptor splits
+    // into a constant buffer for the float and an SBT argument buffer. If both are in the
+    // same space, buffer(2) comes before buffer(5) in both shaders.
     void orderSharedGlobalParameters()
     {
         m_sharedGlobalParams.sort(
@@ -703,7 +716,7 @@ struct IntroduceExplicitGlobalContextPass
         }
     }
 
-    // Load privateContext->globalResources. The caller needs the address of the shared
+    // Load privateContext->sharedGlobalResources. The caller needs the address of the shared
     // bindings, so passing the address of the pointer field would add one indirection.
     IRInst* getSharedResourceContextPtr(IRBuilder& builder, IRInst* privateContext)
     {
@@ -766,9 +779,9 @@ struct IntroduceExplicitGlobalContextPass
     }
 
     // Reconstruct the callee's KernelContext without changing its VFT signature. For example,
-    // Miss loads globalResources from its invocation argument and stores that pointer in a new
-    // KernelContext. It can now read RayGeneration's background buffer while writes to scratch
-    // stay local to Miss. The initializer pass already inserted its private initializers.
+    // Miss copies invocation->sharedGlobalResources into its own KernelContext. It can read
+    // RayGeneration's background buffer while writes to scratch stay local to Miss.
+    // The initializer pass already inserted its private initializers.
     void createContextForVisibleFunction(IRFunc* function)
     {
         IRBuilder builder(m_module);
@@ -792,7 +805,7 @@ struct IntroduceExplicitGlobalContextPass
             {
                 auto role = field->getKey()->findDecoration<IRMetalRTInvocationFieldDecoration>();
                 if (role && getIntVal(role->getRole()) ==
-                                IRIntegerValue(MetalRTInvocationField::GlobalResources))
+                                IRIntegerValue(MetalRTInvocationField::SharedGlobalResources))
                 {
                     resourcePointer = builder.emitLoad(builder.emitFieldAddress(
                         builder.getPtrType(field->getFieldType(), AddressSpace::ThreadLocal),
@@ -968,7 +981,7 @@ struct IntroduceExplicitGlobalContextPass
         if (sharedGlobalResourceStructType)
         {
             resourceContext = builder.emitVar(sharedGlobalResourceStructType);
-            builder.addNameHintDecoration(resourceContext, toSlice("globalResources"));
+            builder.addNameHintDecoration(resourceContext, toSlice("sharedGlobalResources"));
             auto resourceField = builder.emitFieldAddress(
                 builder.getPtrType(sharedGlobalResourceStructPtr),
                 contextVarPtr,
@@ -1096,7 +1109,7 @@ struct IntroduceExplicitGlobalContextPass
             builder.setInsertBefore(user);
 
             // For example, Miss reads background[0] through
-            // context->globalResources->background[0]. Private fields need only context.
+            // context->sharedGlobalResources->background[0]. Private fields need only context.
             auto storage = fieldInfo.isSharedResource
                                ? getSharedResourceContextPtr(builder, contextParam)
                                : contextParam;
@@ -1311,7 +1324,8 @@ struct IntroduceExplicitGlobalContextPass
 };
 
 /// Give direct calls access to their caller's globals through a KernelContext pointer.
-/// Metal ray-tracing shaders invoked through function tables share only the resource bindings.
+/// Metal ray-tracing shaders invoked through function tables receive sharedGlobalResources
+/// alongside their stage inputs and keep their own private globals.
 void introduceExplicitGlobalContext(IRModule* module, CodeGenTarget target, DiagnosticSink* sink)
 {
     IntroduceExplicitGlobalContextPass pass(module, target, sink);
