@@ -1,11 +1,17 @@
 #pragma once
 
+#include "slang.h"
+
 namespace Slang
 {
+class DiagnosticSink;
 struct IRModule;
+enum class CodeGenTarget;
 
-/// Removes descriptor storage on native SBT targets after schema consumers have used its type.
-/// The native pipeline supplies the SBT; ordinary void-type cleanup removes erased fields and
-/// helper arguments without giving the descriptor a dummy resource binding.
-void eraseNativeRayTracingDescriptors(IRModule* module);
+/// Verify that Metal has replaced every live TraceProgramDescriptor with its SBT argument
+/// buffer. On native SBT targets, erase the descriptor only after checking its remaining uses.
+SlangResult cleanupTraceProgramDescriptorType(
+    IRModule* module,
+    CodeGenTarget target,
+    DiagnosticSink* sink);
 } // namespace Slang

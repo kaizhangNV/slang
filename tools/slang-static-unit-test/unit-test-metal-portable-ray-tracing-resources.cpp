@@ -5,6 +5,7 @@
 #include "slang/slang-ir-metal-portable-ray-tracing-context.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-resources.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-stages.h"
+#include "slang/slang-ir-portable-ray-tracing-resources.h"
 #include "slang/slang-ir-util.h"
 #include "slang/slang-module.h"
 #include "slang/slang-session.h"
@@ -113,6 +114,51 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
         SLANG_CHECK_ABORT(table);
         SLANG_CHECK(getIntVal(table->getStageKind()) == IRIntegerValue(stage));
     }
+}
+
+SLANG_UNIT_TEST(metalPortableDescriptorCleanup)
+{
+    StaticUnitTestEnv env(unitTestContext);
+    IRFixtureBuilder fixture(env.getSessionImpl());
+    auto module = fixture.getModule();
+    IRBuilder builder(module);
+    builder.setInsertInto(module);
+    auto firstType = createDescriptorType(builder);
+    auto first = builder.createGlobalParam(firstType);
+
+    // A live Metal binding must have become an SBT even when the entry never traces.
+    DiagnosticSink metalSink;
+    SLANG_CHECK(
+        SLANG_FAILED(cleanupTraceProgramDescriptorType(module, CodeGenTarget::Metal, &metalSink)));
+    SLANG_CHECK(metalSink.getErrorCount() == 1);
+    SLANG_CHECK(first->getDataType() == firstType);
+
+    // Simulate a missed lowering. The second descriptor still selects a callable, so cleanup
+    // must fail before changing either descriptor or the dispatch operand.
+    auto secondType = createDescriptorType(builder);
+    auto second = builder.createGlobalParam(secondType);
+    auto caller = builder.createFunc();
+    caller->setFullType(builder.getFuncType(0, nullptr, builder.getVoidType()));
+    builder.setInsertInto(caller);
+    builder.emitBlock();
+    IRInst* args[] = {
+        second,
+        builder.getIntValue(builder.getUIntType(), 0),
+        builder.emitVar(builder.getUIntType())};
+    auto call = builder.emitIntrinsicInst(
+        builder.getVoidType(),
+        kIROp_MetalRTCallShader,
+        SLANG_COUNT_OF(args),
+        args);
+    builder.emitReturn();
+
+    DiagnosticSink nativeSink;
+    SLANG_CHECK(
+        SLANG_FAILED(cleanupTraceProgramDescriptorType(module, CodeGenTarget::SPIRV, &nativeSink)));
+    SLANG_CHECK(nativeSink.getErrorCount() == 1);
+    SLANG_CHECK(first->getDataType() == firstType);
+    SLANG_CHECK(second->getDataType() == secondType);
+    SLANG_CHECK(call->getOperand(0) == second);
 }
 
 SLANG_UNIT_TEST(metalPortableSBTKeepsPhysicalType)

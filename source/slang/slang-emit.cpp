@@ -698,6 +698,9 @@ void calcRequiredLoweringPassSet(
         break;
     case kIROp_TraceProgramDescriptorType:
         result.traceProgramDescriptor = true;
+        // A Metal entry can bind an SBT without issuing a trace or callable dispatch.
+        if (isMetalTarget(codeGenContext->getTargetReq()))
+            result.portableRayTracing = true;
         break;
     case kIROp_FlexibleTraceProgramDescriptorType:
         codeGenContext->getSink()->diagnose(
@@ -1907,8 +1910,8 @@ Result linkAndOptimizeIR(
     if (sink->getErrorCount() != 0)
         return SLANG_FAIL;
 
-    if (requiredLoweringPassSet.traceProgramDescriptor && !isMetalTarget(targetRequest))
-        SLANG_PASS(eraseNativeRayTracingDescriptors);
+    if (requiredLoweringPassSet.traceProgramDescriptor)
+        SLANG_RETURN_ON_FAIL(SLANG_PASS(cleanupTraceProgramDescriptorType, target, sink));
 
     // Don't need to run any further target-dependent passes if we are generating code
     // for host vm.

@@ -4717,6 +4717,12 @@ err(
     span { loc = "location", message = "use a supported fixed count and hit-record layout" }
 )
 
+err(
+    "unlowered-trace-program-descriptor",
+    38116,
+    "TraceProgramDescriptor still has a runtime use after ray-tracing lowering",
+    span { loc = "location", message = "operation '~operation' still requires the source descriptor" }
+)
 
 err(
     "specialization-parameter-of-name-not-specialized",

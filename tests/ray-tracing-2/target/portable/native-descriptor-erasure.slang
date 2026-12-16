@@ -1,6 +1,7 @@
 //TEST:SIMPLE(filecheck=HLSL): -experimental-feature -entry main -target hlsl
 //TEST:SIMPLE(filecheck=SPIRV): -experimental-feature -entry main -target spirv-assembly -emit-spirv-directly
 //TEST:SIMPLE(filecheck=METAL): -experimental-feature -entry main -target metal -profile metallib_2_4 -validate-ir
+//TEST:SIMPLE(filecheck=COMPUTE): -experimental-feature -entry readOnly -target metal -profile metallib_2_4 -validate-ir
 //TEST:SIMPLE(filecheck=CUDA): -experimental-feature -entry main -target cuda -validate-ir
 //TEST:SIMPLE(filecheck=PTX): -experimental-feature -entry main -target ptx -validate-ir -Xnvrtc -I"./external/optix-dev/include/"
 
@@ -69,4 +70,16 @@ void main()
     // PTX: readScale_
     // PTX: st.global.f32
     output[0] = readScale(parameters);
+}
+
+// A compute entry has no ray-generation adapter or trace call to trigger SBT lowering.
+// The program field still needs its own binding alongside the scalar buffer.
+// COMPUTE: kernel]] void readOnly(
+// COMPUTE-SAME: Parameters_{{[0-9]+}} constant* parameters_{{[0-9]+}} {{\[\[}}buffer(0)
+// COMPUTE-SAME: PortableRTDescriptorResources_{{[A-Za-z0-9_]+}} constant* parameters_program_{{[0-9]+}} {{\[\[}}buffer(1)
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void readOnly()
+{
+    output[0] = parameters.scale;
 }
