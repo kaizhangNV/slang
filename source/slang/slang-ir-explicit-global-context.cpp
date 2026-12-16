@@ -193,9 +193,10 @@ struct IntroduceExplicitGlobalContextPass
     // direct helper calls. For example, looking up a buffer tells us which callbacks need it.
     Dictionary<IRInst*, HashSet<IRFunc*>> m_referencingMetalIntersectionFunctions;
 
-    // IRMetalRTTraceDispatch and IRMetalRTCallDispatch instructions. We fill the globalContext
-    // operand of each instruction so Miss, ClosestHit and Callable can read the bindings.
-    List<IRInst*> m_metalTableDispatches;
+    // Record the IR instructions generated for calls to trace() and callShader().
+    // We fill their globalContext operands so Miss, ClosestHit and Callable can read
+    // the caller's resource bindings.
+    List<IRInst*> m_metalDispatchInsts;
 
     // Temporary MetalRTGetGlobalResourceContext instructions. We replace each result with
     // the resource pointer for the enclosing function, then remove the instruction.
@@ -479,7 +480,7 @@ struct IntroduceExplicitGlobalContextPass
 
         // All entry points now have contexts. Fill each dispatch at its own call site so
         // even a helper that only traces receives a KernelContext from its caller.
-        for (auto dispatch : m_metalTableDispatches)
+        for (auto dispatch : m_metalDispatchInsts)
         {
             builder.setInsertBefore(dispatch);
             auto resources = getResourceContextForInst(builder, dispatch);
@@ -559,7 +560,7 @@ struct IntroduceExplicitGlobalContextPass
             for (auto operation : block->getChildren())
             {
                 if (as<IRMetalRTTraceDispatch>(operation) || as<IRMetalRTCallDispatch>(operation))
-                    m_metalTableDispatches.add(operation);
+                    m_metalDispatchInsts.add(operation);
                 else if (operation->getOp() == kIROp_MetalRTGetGlobalResourceContext)
                     m_resourceContextRequests.add(operation);
             }
@@ -730,7 +731,7 @@ struct IntroduceExplicitGlobalContextPass
     {
         IRBuilder builder(m_module);
         auto pointerType = builder.getPtrType(builder.getUInt8Type(), AddressSpace::ThreadLocal);
-        for (auto dispatch : m_metalTableDispatches)
+        for (auto dispatch : m_metalDispatchInsts)
         {
             builder.setInsertBefore(dispatch);
             setDispatchResourceContext(dispatch, builder.emitDefaultConstruct(pointerType));
