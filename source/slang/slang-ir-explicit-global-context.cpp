@@ -431,10 +431,9 @@ struct IntroduceExplicitGlobalContextPass
         // Create the remaining fields in each invocation's private KernelContext.
         for (auto globalParam : m_globalParams)
         {
-            // The loop above already gave each shared parameter a field in
-            // MetalSharedGlobalResources. For example, Miss reads background through
-            // context.globalResources->background. The caller passes the shared pointer,
-            // so a second field like context.background would be uninitialized in Miss.
+            // Shared global parameters already have fields in MetalSharedGlobalResources.
+            // KernelContext accesses them through its globalResources pointer, so we
+            // don't need to create individual fields for them again.
             if (isSharedGlobalParameter(globalParam.globalParam))
                 continue;
 
