@@ -346,9 +346,18 @@ struct IntroduceExplicitGlobalContextPass
             }
         }
 
-        // Record which callbacks use each global before we replace reads with field loads.
-        // This graph follows direct calls. A separately compiled AnyHit can read additional
-        // buffers through a VFT, which createContextForEntryPoint handles below.
+        // Metal requires global resources used by a native intersection callback to be
+        // passed as explicit parameters. Before replacing global references with context
+        // field accesses, record which callbacks reference each global resource, including
+        // references made by helpers they call directly.
+        //
+        // For example, suppose Intersection reads buffer A and invokes a separately
+        // compiled AnyHit shader that reads buffer B. We can discover the reference to
+        // A, but the indirect call through the VFT hides the reference to B.
+        //
+        // To support such indirect calls, createContextForEntryPoint later supplies all
+        // shared resources that Metal allows as callback parameters whenever the callback
+        // requests a shared resource context.
         if (m_metalIFT.getCount())
             buildEntryPointReferenceGraph(m_mapSharedGlobalParamToIFT, m_metalIFT.getArrayView());
 
