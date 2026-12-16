@@ -95,11 +95,11 @@ MetalSBTLayout createMetalSBTLayout(
         MetalSBTEntryName::CallableVFT,
         getVisibleTableHandleType(builder, callableSignature, Stage::Callable),
         "callableFunctions");
+    addField(MetalSBTEntryName::AnyHitVFT, getAnyHitTableHandleType(builder), "anyHitFunctions");
     addField(
         MetalSBTEntryName::RecordBytes,
         getBufferHandleType(builder, builder.getUIntType()),
         "records");
-    addField(MetalSBTEntryName::AnyHitVFT, getAnyHitTableHandleType(builder), "anyHitFunctions");
 
     // All six fields already have the storage types that Metal argument-buffer lowering produces.
     builder.addPhysicalTypeDecoration(result.resourcesStruct);
@@ -128,7 +128,7 @@ IRVarLayout* cloneVarLayout(IRBuilder& builder, IRVarLayout* source, IRTypeLayou
 }
 
 // Each SBT or AS field takes one argument ID and eight bytes. For example, the AnyHit VFT
-// occupies ID 5 at byte 40. A buffer handle takes one slot regardless of its element count.
+// occupies ID 4 at byte 32. A buffer handle takes one slot regardless of its element count.
 IRStructTypeLayout* createResourceLayout(IRBuilder& builder, IRStructType* structType)
 {
     IRTypeLayout::Builder resourceBuilder(&builder);
@@ -386,7 +386,7 @@ void collectVarLayoutDecorations(IRInst* parent, List<IRLayoutDecoration*>& resu
 /// Replacing an IR type leaves the variable's layout metadata unchanged. Suppose scene and
 /// program were assigned buffer(1) and buffer(2). Both bindings must stay where they are.
 /// Inside buffer(1), the native AS is at byte 0 and the metadata pointer is at byte 8. Inside
-/// buffer(2), the IFT array pointer is at byte 0 and the SBT records pointer is at byte 32.
+/// buffer(2), the IFT array pointer is at byte 0 and the SBT records pointer is at byte 40.
 ///
 /// lowerTrace uses field keys, so it does not need these offsets when the AS type changes.
 /// Waiting lets rewriteVarLayout update both layouts in one walk, even when a struct contains

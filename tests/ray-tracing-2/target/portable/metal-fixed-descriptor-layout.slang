@@ -44,7 +44,7 @@ struct Schema : rt::ITraceProgramSchema
 rt::AccelerationStructure scene;
 
 // The host fills the same six SBT fields even when the schema omits Miss, Callable and
-// procedural hit groups. The last field holds the procedural AnyHit table directly.
+// procedural hit groups. The four VFTs sit between the IFT array and the record buffer.
 // METAL-NOT: candidate_triangle
 // METAL: struct [[ENTRY:PortableRTIFTEntry_[A-Za-z0-9_]+]]
 // METAL: metal::raytracing::intersection_function_table<{{.*}}> [[TABLE:table_[0-9]+]];
@@ -54,8 +54,8 @@ rt::AccelerationStructure scene;
 // METAL-NEXT: metal::visible_function_table<{{.*}}> missFunctions_{{[0-9]+}};
 // METAL-NEXT: metal::visible_function_table<{{.*}}> [[CLOSEST:closestHitFunctions_[0-9]+]];
 // METAL-NEXT: metal::visible_function_table<{{.*}}> callableFunctions_{{[0-9]+}};
-// METAL-NEXT: uint device* records_{{[0-9]+}};
 // METAL-NEXT: [[VFT:metal::visible_function_table<uint\(void thread\*, uchar thread\*\)>]] [[ANY_HIT:anyHitFunctions_[0-9]+]];
+// METAL-NEXT: uint device* records_{{[0-9]+}};
 // METAL-NEXT: };
 rt::TraceProgramDescriptor<Schema, 2> program;
 

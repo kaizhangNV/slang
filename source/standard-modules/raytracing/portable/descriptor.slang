@@ -71,8 +71,8 @@ public enum HitRecordLayout
 ///     missFunctions                      miss VFT                       1    8
 ///     closestHitFunctions                closest-hit VFT                2   16
 ///     callableFunctions                  callable VFT                   3   24
-///     records                            pointer to record directory     4   32
-///     anyHitFunctions                    procedural-any-hit VFT         5   40
+///     anyHitFunctions                    procedural-any-hit VFT         4   32
+///     records                            pointer to record directory    5   40
 /// @endverbatim
 ///
 /// Each field is a descriptor handle. A trace passes the address of `anyHitFunctions` to the

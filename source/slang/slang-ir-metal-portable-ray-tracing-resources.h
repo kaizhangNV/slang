@@ -36,8 +36,8 @@ struct MetalSBTLayout : MetalRTArgumentBufferResources
     /// 1. MissVFT holds the Miss visible function table (VFT) handle.
     /// 2. ClosestHitVFT holds the ClosestHit VFT handle.
     /// 3. CallableVFT holds the Callable VFT handle.
-    /// 4. RecordBytes holds the record directory and the records it addresses.
-    /// 5. AnyHitVFT holds the procedural AnyHit VFT handle.
+    /// 4. AnyHitVFT holds the procedural AnyHit VFT handle.
+    /// 5. RecordBytes holds the record directory and the records it addresses.
     /// We keep their IR field declarations in an array so code generation can look up each
     /// field by its MetalSBTEntryName.
     IRStructField* sbtEntries[UInt(MetalSBTEntryName::Count)] = {};

@@ -99,8 +99,8 @@ enum class MetalSBTEntryName : UInt
     MissVFT = 1,
     ClosestHitVFT = 2,
     CallableVFT = 3,
-    RecordBytes = 4,
-    AnyHitVFT = 5,
+    AnyHitVFT = 4,
+    RecordBytes = 5,
     Count,
 };
 
