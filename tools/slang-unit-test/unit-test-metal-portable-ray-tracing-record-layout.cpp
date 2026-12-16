@@ -181,7 +181,7 @@ SLANG_UNIT_TEST(metalPortableRayTracingRecordLayoutAndNestedDescriptors)
         static_cast<const char*>(providerCode->getBufferPointer()),
         providerCode->getBufferSize());
     SLANG_CHECK(providerText.indexOf(UnownedStringSlice("[[visible]]")) >= 0);
-    SLANG_CHECK(providerText.indexOf(UnownedStringSlice("MetalRTGlobalResources")) >= 0);
+    SLANG_CHECK(providerText.indexOf(UnownedStringSlice("MetalSharedGlobalResources")) >= 0);
     SLANG_CHECK(providerText.indexOf(UnownedStringSlice("PortableRTDescriptorResources")) >= 0);
     SLANG_CHECK(providerText.indexOf(UnownedStringSlice("readBackground")) < 0);
     SLANG_CHECK(providerText.indexOf(UnownedStringSlice("[[kernel]]")) < 0);

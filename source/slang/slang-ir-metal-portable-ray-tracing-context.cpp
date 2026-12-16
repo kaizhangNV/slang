@@ -14,7 +14,7 @@ void preserveMetalRTGlobalResources(IRModule* module, IRVarLayout* globalScopeVa
 
     IRBuilder builder(module);
     // Consider a miss shader that reads a global buffer while ray generation only calls trace.
-    // Both compilations need the same resource fields in MetalRTGlobalResources. Source globals
+    // Both compilations need the same resource fields in MetalSharedGlobalResources. Source globals
     // retain their linkage and layout after uniform collection. The collected uniform buffer
     // has no linkage, but carries the component's scope layout. Compiler-generated buffers such
     // as coverage instrumentation belong to the individual compilation and are excluded here.
@@ -56,7 +56,7 @@ void preserveMetalRTGlobalResources(IRModule* module, IRVarLayout* globalScopeVa
             SLANG_RELEASE_ASSERT(getMangledName(globalParams[i - 1]) != getMangledName(parameter));
         builder.addDecoration(
             parameter,
-            kIROp_MetalRTGlobalResourceDecoration,
+            kIROp_MetalRTSharedGlobalResourceDecoration,
             builder.getIntValue(builder.getIntType(), i));
         if (!parameter->findDecoration<IRKeepAliveDecoration>())
             builder.addKeepAliveDecoration(parameter);

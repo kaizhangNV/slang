@@ -553,13 +553,14 @@ SLANG_UNIT_TEST(metalPortableCollectedGlobalResources)
         preserveMetalRTGlobalResources(module, globalLayout);
         for (Index i = 0; i < globalParams.getCount(); ++i)
         {
-            auto decoration = globalParams[i]->findDecoration<IRMetalRTGlobalResourceDecoration>();
+            auto decoration =
+                globalParams[i]->findDecoration<IRMetalRTSharedGlobalResourceDecoration>();
             SLANG_CHECK_ABORT(decoration);
             SLANG_CHECK(getIntVal(decoration->getOperand(0)) == i);
         }
-        SLANG_CHECK(!specialization->findDecoration<IRMetalRTGlobalResourceDecoration>());
+        SLANG_CHECK(!specialization->findDecoration<IRMetalRTSharedGlobalResourceDecoration>());
         if (coverageBuffer)
-            SLANG_CHECK(!coverageBuffer->findDecoration<IRMetalRTGlobalResourceDecoration>());
+            SLANG_CHECK(!coverageBuffer->findDecoration<IRMetalRTSharedGlobalResourceDecoration>());
         IRDeadCodeEliminationOptions dceOptions;
         dceOptions.keepGlobalParamsAlive = false;
         eliminateDeadCode(module, dceOptions);

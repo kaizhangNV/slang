@@ -90,7 +90,7 @@ void RayGeneration()
 // BUFFER: uint loadBackground
 // BUFFER: ->globalResources{{.*}}->background
 // BUFFER: visible]] void BufferMiss_miss(MissInvocationContext_{{[0-9]+}} thread* [[CONTEXT:invocation_[0-9]+]])
-// BUFFER: = (MetalRTGlobalResources{{.*}} thread*){{.*}}[[CONTEXT]]->globalResources_
+// BUFFER: = (MetalSharedGlobalResources{{.*}} thread*){{.*}}[[CONTEXT]]->globalResources_
 // BUFFER: BufferMiss_invoke
 
 // CONSTANT: = 17U;

@@ -22,7 +22,7 @@ static IRGlobalParam* createContextTestBuffer(IRBuilder& builder, UInt index)
     builder.addLayoutDecoration(parameter, layout.build());
     builder.addDecoration(
         parameter,
-        kIROp_MetalRTGlobalResourceDecoration,
+        kIROp_MetalRTSharedGlobalResourceDecoration,
         builder.getIntValue(builder.getIntType(), index));
     return parameter;
 }
@@ -177,7 +177,7 @@ SLANG_UNIT_TEST(metalPortableSharedResourceLayoutOrder)
             int layoutIndex = reverse ? 1 - i : i;
             parameters[layoutIndex] = createContextTestBuffer(builder, UInt(layoutIndex + 3));
             parameters[layoutIndex]
-                ->findDecoration<IRMetalRTGlobalResourceDecoration>()
+                ->findDecoration<IRMetalRTSharedGlobalResourceDecoration>()
                 ->setOperand(0, builder.getIntValue(builder.getIntType(), layoutIndex));
         }
         parameters[1]->setFullType(

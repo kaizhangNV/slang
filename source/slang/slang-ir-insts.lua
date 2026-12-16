@@ -2345,7 +2345,7 @@ local insts = {
 			},
 			{
 				-- Gives a component parameter its stable position in the shared resource layout.
-				MetalRTGlobalResourceDecoration = { operands = { { "layoutIndex", "IRIntLit" } } },
+				MetalRTSharedGlobalResourceDecoration = { operands = { { "layoutIndex", "IRIntLit" } } },
 			},
 			{
 				-- The fixed table ABI passes resources, never a caller's private globals.

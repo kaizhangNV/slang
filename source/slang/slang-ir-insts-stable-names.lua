@@ -6,7 +6,7 @@ return {
 	["metalRTGetGlobalResourceContext"] = 978,
 	["Decoration.MetalRTCandidateDescriptorDecoration"] = 979,
 
-	["Decoration.MetalRTGlobalResourceDecoration"] = 975,
+	["Decoration.MetalRTSharedGlobalResourceDecoration"] = 975,
 	["Decoration.MetalRTGlobalResourceContextDecoration"] = 976,
 	["nop"] = 0,
 	["Unrecognized"] = 1,

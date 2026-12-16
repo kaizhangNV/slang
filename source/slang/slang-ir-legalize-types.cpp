@@ -2923,10 +2923,10 @@ static LegalVal declareSimpleVar(
                     globalParamInfo->originatingEntryPoint);
             }
 
-            // RayGeneration passes a pointer to MetalRTGlobalResources to a separately compiled
+            // RayGeneration passes a pointer to MetalSharedGlobalResources to a separately compiled
             // Miss shader. Both shaders must agree on the offset of every field. The earlier
             // preserveMetalRTGlobalResources pass gives each shared global a stable ordering
-            // index in IRMetalRTGlobalResourceDecoration and marks it with IRKeepAliveDecoration.
+            // index in IRMetalRTSharedGlobalResourceDecoration and keeps it alive.
             //
             // For example, RayGeneration may use only parameters.program and Miss may read
             // only parameters.scale.
@@ -2945,7 +2945,7 @@ static LegalVal declareSimpleVar(
             {
                 builder->addDecoration(
                     globalParam,
-                    kIROp_MetalRTGlobalResourceDecoration,
+                    kIROp_MetalRTSharedGlobalResourceDecoration,
                     globalParamInfo->metalRTResourceLayoutIndex);
                 builder->addKeepAliveDecoration(globalParam);
             }
@@ -3707,7 +3707,8 @@ static LegalVal legalizeGlobalParam(
             LegalVarChainLink varChain(LegalVarChain(), varLayout);
 
             IRGlobalParamInfo globalParamInfo;
-            if (auto resource = irGlobalParam->findDecoration<IRMetalRTGlobalResourceDecoration>())
+            if (auto resource =
+                    irGlobalParam->findDecoration<IRMetalRTSharedGlobalResourceDecoration>())
                 globalParamInfo.metalRTResourceLayoutIndex = resource->getOperand(0);
             if (auto entryPointParamDecoration =
                     irGlobalParam->findDecoration<IREntryPointParamDecoration>())
