@@ -466,8 +466,11 @@ struct IntroduceExplicitGlobalContextPass
             createContextForEntryPoint(entryPoint);
         }
 
-        // A visible provider begins its own shader invocation. Its stable ABI parameter
-        // points only to shared bindings; a caller's private mutable variables never cross it.
+        // Give each shader invocation through a VFT its own KernelContext for private globals.
+        // For example, RayGeneration passes Miss a MissInvocationContext containing the
+        // payload and record addresses as well as the globalResources pointer. Miss stores
+        // that pointer in its own KernelContext so both shaders can read the same background
+        // buffer while each has its own scratch variable.
         for (auto function : m_metalVFT)
             createContextForVisibleFunction(function);
 
