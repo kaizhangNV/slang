@@ -1,5 +1,6 @@
 #include "slang-ir-metal-portable-ray-tracing-resources.h"
 
+#include "slang-ir-metal-portable-ray-tracing-candidates.h"
 #include "slang-ir-util.h"
 #include "slang-profile.h"
 
@@ -8,33 +9,33 @@ namespace Slang
 
 // Each VFT occupies one host-written GPU handle. Keep the stage and signature on the
 // table type so dispatch can recover the invocation context when it loads the handle.
-static IRType* getVisibleTableHandleType(IRBuilder& builder, IRFuncType* signature, Stage stage)
+static IRDescriptorHandleType* getVisibleTableHandleType(
+    IRBuilder& builder,
+    IRFuncType* signature,
+    Stage stage)
 {
     IRInst* operands[] = {signature, builder.getIntValue(builder.getIntType(), Int(stage))};
     auto table =
         builder.getType(kIROp_MetalVisibleFunctionTable, SLANG_COUNT_OF(operands), operands);
-    return builder.getType(kIROp_DescriptorHandleType, table);
+    return cast<IRDescriptorHandleType>(builder.getType(kIROp_DescriptorHandleType, table));
 }
 
-MetalRTCandidateResources createMetalRTCandidateResources(
-    IRModule* module,
-    IRFuncType* anyHitSignature)
+IRDescriptorHandleType* getAnyHitTableHandleType(IRBuilder& builder)
 {
-    SLANG_RELEASE_ASSERT(anyHitSignature);
-    IRBuilder builder(module);
-    builder.setInsertInto(module);
-    MetalRTCandidateResources result;
-    result.type = builder.createStructType();
-    builder.addNameHintDecoration(result.type, toSlice("PortableRTCandidateResources"));
-    auto key = builder.createStructKey();
-    builder.addNameHintDecoration(key, toSlice("anyHitFunctions"));
-    // The callback receives a pointer to this inline field and decodes the handle on use.
-    result.anyHitFunctions = builder.createStructField(
-        result.type,
-        key,
-        getVisibleTableHandleType(builder, anyHitSignature, Stage::AnyHit));
-    builder.addPhysicalTypeDecoration(result.type);
-    return result;
+    return getVisibleTableHandleType(
+        builder,
+        PortableRT::Metal::getAnyHitFunctionSignature(builder),
+        Stage::AnyHit);
+}
+
+// DescriptorHandle<StructuredBuffer<T>> stores the GPU address of the buffer on Metal.
+// For example, the IFT array handle points to entries that each store one IFT resource ID.
+static IRDescriptorHandleType* getBufferHandleType(IRBuilder& builder, IRType* elementType)
+{
+    IRInst* operands[] = {elementType, builder.getDefaultBufferLayoutType()};
+    auto buffer =
+        builder.getType(kIROp_HLSLStructuredBufferType, SLANG_COUNT_OF(operands), operands);
+    return cast<IRDescriptorHandleType>(builder.getType(kIROp_DescriptorHandleType, buffer));
 }
 
 MetalSBTLayout createMetalSBTLayout(
@@ -44,20 +45,17 @@ MetalSBTLayout createMetalSBTLayout(
     IRIntegerValue maxLevels,
     IRFuncType* missSignature,
     IRFuncType* closestHitSignature,
-    IRFuncType* callableSignature,
-    const MetalRTCandidateResources& candidateResources)
+    IRFuncType* callableSignature)
 {
     SLANG_RELEASE_ASSERT(sourceType && missSignature && closestHitSignature && callableSignature);
-    SLANG_RELEASE_ASSERT(candidateResources.type && candidateResources.anyHitFunctions);
     IRBuilder builder(module);
     builder.setInsertInto(module);
     MetalSBTLayout result;
     result.sourceType = sourceType;
-    result.candidateResources = candidateResources;
     result.resourcesStruct = builder.createStructType();
     builder.addNameHintDecoration(result.resourcesStruct, toSlice("PortableRTDescriptorResources"));
 
-    auto addField = [&](MetalSBTEntryName role, IRType* type, const char* name)
+    auto addField = [&](MetalSBTEntryName role, IRDescriptorHandleType* type, const char* name)
     {
         auto key = builder.createStructKey();
         builder.addNameHintDecoration(key, UnownedTerminatedStringSlice(name));
@@ -72,8 +70,8 @@ MetalSBTLayout createMetalSBTLayout(
     builder.addNameHintDecoration(result.iftEntry.type, toSlice("PortableRTIFTEntry"));
     auto tableKey = builder.createStructKey();
     builder.addNameHintDecoration(tableKey, toSlice("table"));
-    // Each host-written IFT entry stores one GPU resource ID. The device pointer addresses
-    // handle storage; lowerTrace decodes the loaded handle before passing the IFT to traversal.
+    // The tables handle addresses a buffer of IFT entries. Each entry holds the GPU resource
+    // ID of one IFT. For ray type 1, lowerTrace loads the IFT handle from the second entry.
     result.iftEntry.handleField = builder.createStructField(
         result.iftEntry.type,
         tableKey,
@@ -83,11 +81,7 @@ MetalSBTLayout createMetalSBTLayout(
     builder.addPhysicalTypeDecoration(result.iftEntry.type); // One eight-byte stored handle.
     addField(
         MetalSBTEntryName::IFTArray,
-        builder.getPtrType(
-            result.iftEntry.type,
-            AccessQualifier::Read,
-            AddressSpace::Global,
-            builder.getDefaultBufferLayoutType()),
+        getBufferHandleType(builder, result.iftEntry.type),
         "tables");
     addField(
         MetalSBTEntryName::MissVFT,
@@ -103,18 +97,11 @@ MetalSBTLayout createMetalSBTLayout(
         "callableFunctions");
     addField(
         MetalSBTEntryName::RecordBytes,
-        builder.getPtrType(
-            builder.getUIntType(),
-            AccessQualifier::Read,
-            AddressSpace::Global,
-            builder.getDefaultBufferLayoutType()),
+        getBufferHandleType(builder, builder.getUIntType()),
         "records");
-    addField(MetalSBTEntryName::AnyHitResource, candidateResources.type, "candidateResources");
+    addField(MetalSBTEntryName::AnyHitVFT, getAnyHitTableHandleType(builder), "anyHitFunctions");
 
-    // The SBT already contains the handles and device pointers written by the host.
-    // Mark the whole argument buffer physical so buffer lowering keeps its field types.
-    // For example, rayData.header.candidateResources points directly at &sbt.candidateResources.
-    // Rebuilding that field with a new struct type would invalidate the pointer assignment.
+    // All six fields already have the storage types that Metal argument-buffer lowering produces.
     builder.addPhysicalTypeDecoration(result.resourcesStruct);
     IRInst* parameterBlockOperands[] = {result.resourcesStruct};
     result.physicalParameterBlockType = cast<IRUniformParameterGroupType>(
@@ -140,45 +127,38 @@ IRVarLayout* cloneVarLayout(IRBuilder& builder, IRVarLayout* source, IRTypeLayou
     return result.build();
 }
 
-// Lays out generated resource structs using Metal's eight-byte GPU handles and pointers. Consider
-// descriptor.candidateResources.anyHitFunctions: the outer field starts at ID 5 and byte 40, while
-// its member starts at relative ID 0 and byte 0. Keeping the nested layout preserves that subobject
-// when ordinary target legalization processes a pointer to it.
-IRTypeLayout* createResourceLayout(IRBuilder& builder, IRType* type)
+// Each SBT or AS field takes one argument ID and eight bytes. For example, the AnyHit VFT
+// occupies ID 5 at byte 40. A buffer handle takes one slot regardless of its element count.
+IRStructTypeLayout* createResourceLayout(IRBuilder& builder, IRStructType* structType)
 {
-    if (auto structType = as<IRStructType>(type))
-    {
-        IRStructTypeLayout::Builder structBuilder(&builder);
-        UInt fieldIndex = 0;
-        for (auto field : structType->getFields())
-        {
-            auto fieldTypeLayout = createResourceLayout(builder, field->getFieldType());
-            IRVarLayout::Builder fieldBuilder(&builder, fieldTypeLayout);
-            fieldBuilder.findOrAddResourceInfo(LayoutResourceKind::MetalArgumentBufferElement)
-                ->offset = LayoutOffset(fieldIndex);
-            fieldBuilder.findOrAddResourceInfo(LayoutResourceKind::Uniform)->offset =
-                LayoutOffset(fieldIndex * 8);
-            structBuilder.addField(field->getKey(), fieldBuilder.build());
-            fieldIndex +=
-                fieldTypeLayout->findSizeAttr(LayoutResourceKind::MetalArgumentBufferElement)
-                    ->getFiniteSize();
-        }
-        structBuilder.addResourceUsage(
-            LayoutResourceKind::MetalArgumentBufferElement,
-            LayoutSize(fieldIndex));
-        structBuilder.addResourceUsage(LayoutResourceKind::Uniform, LayoutSize(fieldIndex * 8));
-        structBuilder.addAlignment(LayoutResourceKind::Uniform, 8);
-        return structBuilder.build();
-    }
-
-    SLANG_RELEASE_ASSERT(
-        as<IRPtrType>(type) || as<IRDescriptorHandleType>(type) ||
-        type->getOp() == kIROp_MetalAccelerationStructureType);
     IRTypeLayout::Builder resourceBuilder(&builder);
     resourceBuilder.addResourceUsage(LayoutResourceKind::MetalArgumentBufferElement, LayoutSize(1));
     resourceBuilder.addResourceUsage(LayoutResourceKind::Uniform, LayoutSize(8));
     resourceBuilder.addAlignment(LayoutResourceKind::Uniform, 8);
-    return resourceBuilder.build();
+    auto fieldLayout = resourceBuilder.build();
+
+    IRStructTypeLayout::Builder structBuilder(&builder);
+    UInt fieldIndex = 0;
+    for (auto field : structType->getFields())
+    {
+        auto type = field->getFieldType();
+        SLANG_RELEASE_ASSERT(
+            as<IRPtrType>(type) || as<IRDescriptorHandleType>(type) ||
+            type->getOp() == kIROp_MetalAccelerationStructureType);
+        IRVarLayout::Builder fieldBuilder(&builder, fieldLayout);
+        fieldBuilder.findOrAddResourceInfo(LayoutResourceKind::MetalArgumentBufferElement)->offset =
+            LayoutOffset(fieldIndex);
+        fieldBuilder.findOrAddResourceInfo(LayoutResourceKind::Uniform)->offset =
+            LayoutOffset(fieldIndex * 8);
+        structBuilder.addField(field->getKey(), fieldBuilder.build());
+        ++fieldIndex;
+    }
+    structBuilder.addResourceUsage(
+        LayoutResourceKind::MetalArgumentBufferElement,
+        LayoutSize(fieldIndex));
+    structBuilder.addResourceUsage(LayoutResourceKind::Uniform, LayoutSize(fieldIndex * 8));
+    structBuilder.addAlignment(LayoutResourceKind::Uniform, 8);
+    return structBuilder.build();
 }
 
 // Adds private argument-buffer contents without changing the source binding footprint. Source
@@ -188,8 +168,7 @@ IRTypeLayout* createPhysicalLayout(
     const MetalRTArgumentBufferResources& resources,
     IRTypeLayout* sourceLayout)
 {
-    auto structLayout =
-        cast<IRStructTypeLayout>(createResourceLayout(builder, resources.resourcesStruct));
+    auto structLayout = createResourceLayout(builder, resources.resourcesStruct);
     IRVarLayout::Builder containerBuilder(&builder, sourceLayout);
     IRVarLayout::Builder elementBuilder(&builder, structLayout);
     IRParameterGroupTypeLayout::Builder groupBuilder(&builder);

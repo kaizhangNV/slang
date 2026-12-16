@@ -4,6 +4,7 @@
 #include "slang/slang-ir-lower-buffer-element-type.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-context.h"
 #include "slang/slang-ir-metal-portable-ray-tracing-resources.h"
+#include "slang/slang-ir-metal-portable-ray-tracing-stages.h"
 #include "slang/slang-ir-util.h"
 #include "slang/slang-module.h"
 #include "slang/slang-session.h"
@@ -80,48 +81,38 @@ static void checkDescriptorLayout(IRTypeLayout* layout, const MetalSBTLayout& re
 
     // The SBT must already match what the host writes before buffer lowering runs.
     SLANG_CHECK(resources.resourcesStruct->findDecoration<IRPhysicalTypeDecoration>());
-    auto tables = as<IRPtrType>(resources.getEntry(MetalSBTEntryName::IFTArray)->getFieldType());
+    auto tables =
+        as<IRDescriptorHandleType>(resources.getEntry(MetalSBTEntryName::IFTArray)->getFieldType());
     SLANG_CHECK_ABORT(tables);
-    SLANG_CHECK(tables->getAddressSpace() == AddressSpace::Global); // Host GPU address of entries.
-    SLANG_CHECK(tables->getAccessQualifier() == AccessQualifier::Read);
-    SLANG_CHECK(tables->getValueType() == resources.iftEntry.type);
+    auto entries = as<IRHLSLStructuredBufferType>(tables->getResourceType());
+    SLANG_CHECK_ABORT(entries);
+    SLANG_CHECK(entries->getElementType() == resources.iftEntry.type);
     SLANG_CHECK(resources.iftEntry.handleField->getParent() == resources.iftEntry.type);
     auto tableHandle = as<IRDescriptorHandleType>(resources.iftEntry.handleField->getFieldType());
     SLANG_CHECK_ABORT(tableHandle);
     SLANG_CHECK(tableHandle->getResourceType()->getOp() == kIROp_MetalIntersectionFunctionTable);
 
-    for (auto role :
-         {MetalSBTEntryName::MissVFT,
-          MetalSBTEntryName::ClosestHitVFT,
-          MetalSBTEntryName::CallableVFT})
-    {
-        auto handle = as<IRDescriptorHandleType>(resources.getEntry(role)->getFieldType());
-        SLANG_CHECK_ABORT(handle);
-        SLANG_CHECK(handle->getResourceType()->getOp() == kIROp_MetalVisibleFunctionTable);
-    }
-    auto records =
-        as<IRPtrType>(resources.getEntry(MetalSBTEntryName::RecordBytes)->getFieldType());
+    auto records = as<IRDescriptorHandleType>(
+        resources.getEntry(MetalSBTEntryName::RecordBytes)->getFieldType());
     SLANG_CHECK_ABORT(records);
-    SLANG_CHECK(records->getAddressSpace() == AddressSpace::Global);
-    SLANG_CHECK(records->getAccessQualifier() == AccessQualifier::Read);
+    auto words = as<IRHLSLStructuredBufferType>(records->getResourceType());
+    SLANG_CHECK_ABORT(words);
+    SLANG_CHECK(words->getElementType()->getOp() == kIROp_UIntType);
 
-    auto candidateField = resources.getEntry(MetalSBTEntryName::AnyHitResource);
-    SLANG_CHECK(candidateField->getFieldType() == resources.candidateResources.type);
-    auto anyHitHandle =
-        as<IRDescriptorHandleType>(resources.candidateResources.anyHitFunctions->getFieldType());
-    SLANG_CHECK_ABORT(anyHitHandle); // The callback pointer refers to stored GPU handles.
-    SLANG_CHECK(anyHitHandle->getResourceType()->getOp() == kIROp_MetalVisibleFunctionTable);
-    auto candidateLayout = as<IRStructTypeLayout>(
-        fields->getFieldLayout(UInt(MetalSBTEntryName::AnyHitResource))->getTypeLayout());
-    SLANG_CHECK_ABORT(candidateLayout && candidateLayout->getFieldCount() == 1);
-    SLANG_CHECK(
-        candidateLayout->getFieldLayoutAttrs()[0]->getFieldKey() ==
-        resources.candidateResources.anyHitFunctions->getKey());
-    auto anyHitLayout = candidateLayout->getFieldLayout(0);
-    SLANG_CHECK(
-        anyHitLayout->findOffsetAttr(LayoutResourceKind::MetalArgumentBufferElement)->getOffset() ==
-        0); // Relative ID 0 occupies descriptor ID 5, without another buffer allocation.
-    SLANG_CHECK(anyHitLayout->findOffsetAttr(LayoutResourceKind::Uniform)->getOffset() == 0);
+    // Even when the signatures match, each VFT must select its own stage.
+    const KeyValuePair<MetalSBTEntryName, Stage> tablesByStage[] = {
+        {MetalSBTEntryName::MissVFT, Stage::Miss},
+        {MetalSBTEntryName::ClosestHitVFT, Stage::ClosestHit},
+        {MetalSBTEntryName::CallableVFT, Stage::Callable},
+        {MetalSBTEntryName::AnyHitVFT, Stage::AnyHit}};
+    for (auto [name, stage] : tablesByStage)
+    {
+        auto handle = as<IRDescriptorHandleType>(resources.getEntry(name)->getFieldType());
+        SLANG_CHECK_ABORT(handle);
+        auto table = as<IRMetalVisibleFunctionTable>(handle->getResourceType());
+        SLANG_CHECK_ABORT(table);
+        SLANG_CHECK(getIntVal(table->getStageKind()) == IRIntegerValue(stage));
+    }
 }
 
 SLANG_UNIT_TEST(metalPortableSBTKeepsPhysicalType)
@@ -145,12 +136,11 @@ SLANG_UNIT_TEST(metalPortableSBTKeepsPhysicalType)
         0,
         signature,
         signature,
-        signature,
-        createMetalRTCandidateResources(module, signature));
+        signature);
     auto program = builder.createGlobalParam(sbt.physicalParameterBlockType);
 
-    // The ray header points into this exact SBT. Even the last pass must leave it alone
-    // because tables and records are single-level pointers inside an argument buffer.
+    // These fields already store descriptor handles. Even the pointer pass should
+    // leave the SBT intact when two of the handles refer to structured buffers.
     using Policy = BufferElementTypeLoweringPolicyKind;
     for (auto policy : {Policy::MetalParameterBlock, Policy::Metal, Policy::MetalPointerLowering})
     {
@@ -170,7 +160,6 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
     auto first = createDescriptorType(builder);
     auto second = createDescriptorType(builder);
     auto signature = builder.getFuncType(0, nullptr, builder.getVoidType());
-    auto candidateResources = createMetalRTCandidateResources(module, signature);
     List<MetalSBTLayout> resources;
     resources.add(createMetalSBTLayout(
         module,
@@ -179,8 +168,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
         0,
         signature,
         signature,
-        signature,
-        candidateResources));
+        signature));
     resources.add(createMetalSBTLayout(
         module,
         second,
@@ -188,11 +176,18 @@ SLANG_UNIT_TEST(metalPortableDescriptorNestedLayouts)
         0,
         signature,
         signature,
-        signature,
-        candidateResources));
-    SLANG_CHECK(
-        resources[0].candidateResources.type ==
-        resources[1].candidateResources.type); // One callback view works with either schema.
+        signature));
+    // A callback compiled without either schema can dereference the same header field.
+    auto header = PortableRT::Metal::createRayDataHeader(module);
+    auto tablePtr =
+        as<IRPtrType>(findStructField(header.type, header.anyHitTablePtrKey)->getFieldType());
+    SLANG_CHECK_ABORT(tablePtr);
+    SLANG_CHECK(tablePtr->getAddressSpace() == AddressSpace::Uniform);
+    for (const auto& sbt : resources)
+    {
+        auto field = sbt.getEntry(MetalSBTEntryName::AnyHitVFT);
+        SLANG_CHECK(tablePtr->getValueType() == field->getFieldType());
+    }
 
     // Model two specializations of Holder<S> that share one declared field key and source layout.
     // Each descriptor's concrete type must still select its own generated resource fields.
@@ -280,7 +275,6 @@ SLANG_UNIT_TEST(metalPortableDescriptorGlobalLayoutOnlyKeys)
     builder.setInsertInto(module);
     auto descriptorType = createDescriptorType(builder);
     auto signature = builder.getFuncType(0, nullptr, builder.getVoidType());
-    auto candidateResources = createMetalRTCandidateResources(module, signature);
     List<MetalSBTLayout> resources;
     resources.add(createMetalSBTLayout(
         module,
@@ -289,8 +283,7 @@ SLANG_UNIT_TEST(metalPortableDescriptorGlobalLayoutOnlyKeys)
         0,
         signature,
         signature,
-        signature,
-        candidateResources));
+        signature));
 
     IRTypeLayout::Builder opaqueBuilder(&builder);
     opaqueBuilder.addResourceUsage(LayoutResourceKind::MetalBuffer, LayoutSize(1));

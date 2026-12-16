@@ -72,18 +72,18 @@ public enum HitRecordLayout
 ///     closestHitFunctions                closest-hit VFT                2   16
 ///     callableFunctions                  callable VFT                   3   24
 ///     records                            pointer to record directory     4   32
-///     candidateResources.anyHitFunctions procedural-any-hit VFT         5   40
+///     anyHitFunctions                    procedural-any-hit VFT         5   40
 /// @endverbatim
 ///
-/// `candidateResources` is an inline eight-byte subobject, not another buffer allocation. The
-/// compiler can pass its address to a callback that needs the procedural AnyHit table.
+/// Each field is a descriptor handle. A trace passes the address of `anyHitFunctions` to the
+/// procedural intersection callback so it can load the table even when compiled separately.
 /// `tables` points to rayTypeCount contiguous IFT entries, each containing one eight-byte Metal
 /// IFT gpuResourceID. A trace selects tables[desc.rayType]; SharedAcrossGeometries also has
 /// rayTypeCount tables. There is no runtime count field or intersection-shader VFT.
 ///
-/// The host writes buffer GPU addresses into pointer fields and table gpuResourceID values into
-/// VFT fields; these are never CPU object pointers. Bind the buffer at the descriptor's reflected
-/// outer binding and keep all indirectly referenced resources resident.
+/// The host writes buffer GPU addresses into `tables` and `records` and the corresponding Metal
+/// gpuResourceID into each VFT field. Bind the buffer at the descriptor's reflected outer binding
+/// and keep all indirectly referenced resources resident.
 /// Increasing rayTypeCount adds IFT entries and table objects, not top-level shader bindings.
 ///
 /// The record buffer begins with three uint byte offsets to the hit, miss, and callable sections,
@@ -108,7 +108,7 @@ public enum HitRecordLayout
 ///     Candidate hit:
 ///       tables[desc.rayType][nativeInstanceOffset + nativeGeometryOffset]
 ///         -> Intersection for procedural geometry, or AnyHit for triangles/curves
-///       Procedural reportHit -> candidateResources.anyHitFunctions[anyHitIndex], if present
+///       Procedural reportHit -> anyHitFunctions[anyHitIndex], if present
 ///     Committed hit:
 ///       compute recordIndex -> read closestHitIndex -> call that closest-hit VFT slot, if present
 /// @endverbatim

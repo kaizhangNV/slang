@@ -42,7 +42,23 @@ struct Schema : rt::ITraceProgramSchema
 }
 
 rt::AccelerationStructure scene;
+
+// The host fills the same six SBT fields even when the schema omits Miss, Callable and
+// procedural hit groups. The last field holds the procedural AnyHit table directly.
+// METAL-NOT: candidate_triangle
+// METAL: struct [[ENTRY:PortableRTIFTEntry_[A-Za-z0-9_]+]]
+// METAL: metal::raytracing::intersection_function_table<{{.*}}> [[TABLE:table_[0-9]+]];
+// METAL: struct [[PROGRAM:PortableRTDescriptorResources_[A-Za-z0-9_]+]]
+// METAL-NEXT: {
+// METAL-NEXT: [[ENTRY]] device* [[TABLES:tables_[0-9]+]];
+// METAL-NEXT: metal::visible_function_table<{{.*}}> missFunctions_{{[0-9]+}};
+// METAL-NEXT: metal::visible_function_table<{{.*}}> [[CLOSEST:closestHitFunctions_[0-9]+]];
+// METAL-NEXT: metal::visible_function_table<{{.*}}> callableFunctions_{{[0-9]+}};
+// METAL-NEXT: uint device* records_{{[0-9]+}};
+// METAL-NEXT: [[VFT:metal::visible_function_table<uint\(void thread\*, uchar thread\*\)>]] [[ANY_HIT:anyHitFunctions_[0-9]+]];
+// METAL-NEXT: };
 rt::TraceProgramDescriptor<Schema, 2> program;
+
 RWStructuredBuffer<uint> output;
 uniform uint rayType;
 
@@ -56,43 +72,28 @@ void RayGeneration()
     ray.rayType = rayType;
     uint payload = 0;
     rt::RayTracer<Schema> tracer;
+
+    // Pass the address of this SBT's AnyHit handle to the separately compiled callback.
+    // METAL: struct PortableRTRayDataHeader_{{[0-9]+}}
+    // METAL: [[VFT]] constant* [[ANY_HIT_PTR:anyHitTablePtr_[0-9]+]];
+    // METAL-NOT: candidate_triangle
+    // METAL-NOT: intersectionShaders
+    // METAL: [[PROGRAM]] constant* [[SBT:program_[0-9]+]] {{\[\[}}buffer(
+    // METAL: ->[[ANY_HIT_PTR]] = &[[SBT]]->[[ANY_HIT]];
+
+    // The ray type selects an IFT before traversal. After traversal, the hit record
+    // supplies a host-assigned ClosestHit slot. Only the absent provider skips dispatch.
+    // METAL: [[TABLES]][{{.*}}rayType_{{[0-9]+}}].[[TABLE]]
+    // METAL: _slang_result.geometry_id * 2U +
+    // METAL: if (_slang_hit_function_index != 0xffffffffU){{$}}
+    // METAL: [[CLOSEST]])[_slang_hit_function_index](
+    // METAL-NOT: candidate_triangle
+    // METAL-NOT: intersectionShaders
+
+    // Native targets use the same runtime ray selector and fixed geometry multiplier.
+    // HLSL: TraceRay({{[^,]+}}, {{[^,]+}}, {{[^,]+}}, {{[^,]+}}, 2U,
+    // SPIRV: OpTraceRayKHR
+    // CUDA: optixTrace({{[^,]+}}, {{[^,]+}}, {{[^,]+}}, {{[^,]+}}, 2U,
     tracer.trace(ray, scene, program, payload);
     output[0] = payload;
 }
-
-// Native targets still use the fixed geometry multiplier and the runtime ray selector.
-// HLSL: TraceRay({{[^,]+}}, {{[^,]+}}, {{[^,]+}}, {{[^,]+}}, 2U,
-// SPIRV: OpTraceRayKHR
-// CUDA: optixTrace({{[^,]+}}, {{[^,]+}}, {{[^,]+}}, {{[^,]+}}, 2U,
-
-// The six fields stay present even though this schema has no miss, callable, or procedural stage.
-// The final field is an inline resource view, with no intersection-shader VFT or extra pointer.
-// METAL-NOT: candidate_triangle
-// METAL-DAG: struct [[ENTRY:PortableRTIFTEntry_[A-Za-z0-9_]+]]
-// METAL-DAG: metal::raytracing::intersection_function_table<{{.*}}> [[TABLE:table_[0-9]+]];
-// METAL-DAG: struct [[VIEW:PortableRTCandidateResources_[A-Za-z0-9_]+]]
-// METAL-DAG: metal::visible_function_table<{{.*}}> anyHitFunctions_{{[0-9]+}};
-// METAL: struct [[PROGRAM:PortableRTDescriptorResources_[A-Za-z0-9_]+]]
-// METAL-NEXT: {
-// METAL-NEXT: const [[ENTRY]] device* [[TABLES:tables_[0-9]+]];
-// METAL-NEXT: metal::visible_function_table<{{.*}}> missFunctions_{{[0-9]+}};
-// METAL-NEXT: metal::visible_function_table<{{.*}}> [[CLOSEST:closestHitFunctions_[0-9]+]];
-// METAL-NEXT: metal::visible_function_table<{{.*}}> callableFunctions_{{[0-9]+}};
-// METAL-NEXT: const uint device* records_{{[0-9]+}};
-// METAL-NEXT: [[VIEW]] candidateResources_{{[0-9]+}};
-// METAL-NEXT: };
-
-// The callback's pointer addresses that exact subobject type, not a second layout clone.
-// METAL: struct PortableRTRayDataHeader_{{[0-9]+}}
-// METAL: [[VIEW]] constant* candidateResources_{{[0-9]+}};
-
-// Select an IFT with the runtime ray type before traversal, then use the hit record's VFT slot.
-// A host-assigned slot need not be a schema ordinal; only the absent-provider sentinel filters it.
-// METAL-NOT: candidate_triangle
-// METAL-NOT: intersectionShaders
-// METAL: [[TABLES]] + {{.*}}rayType_{{[0-9]+}})->[[TABLE]]
-// METAL: _slang_result.geometry_id * 2U +
-// METAL: if (_slang_hit_function_index != 0xffffffffU){{$}}
-// METAL: [[CLOSEST]])[_slang_hit_function_index](
-// METAL-NOT: candidate_triangle
-// METAL-NOT: intersectionShaders

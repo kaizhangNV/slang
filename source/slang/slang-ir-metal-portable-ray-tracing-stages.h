@@ -7,7 +7,6 @@ namespace Slang
 {
 class DiagnosticSink;
 class TargetProgram;
-struct MetalRTCandidateResources;
 
 namespace PortableRT
 {
@@ -49,7 +48,7 @@ struct RayDataHeader
     IRStructType* type = nullptr;
     IRStructKey* recordsKey = nullptr;
     IRStructKey* instanceContributionMetadataKey = nullptr;
-    IRStructKey* candidateResourcesKey = nullptr;
+    IRStructKey* anyHitTablePtrKey = nullptr;
     IRStructKey* sbtOffsetKey = nullptr;
     IRStructKey* sbtStrideKey = nullptr;
     IRStructKey* hitRecordStrideKey = nullptr;
@@ -84,9 +83,7 @@ struct RayDataTypeCache
 };
 
 /// Builds the fixed header shared by traversal and independently compiled native callbacks.
-RayDataHeader createRayDataHeader(
-    IRModule* module,
-    const MetalRTCandidateResources& candidateResources);
+RayDataHeader createRayDataHeader(IRModule* module);
 
 /// Checks the native Metal sizeof, which can include padding absent in the source layout.
 void requireHitAttributeCapacity(IRBuilder& builder, IRType* attributeType);
@@ -165,7 +162,6 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     List<IRFunc*>& entryPoints,
     PortableRT::Metal::RayDataTypeCache& rayDataTypeCache,
     PortableRT::Metal::InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,
     DiagnosticSink* sink);

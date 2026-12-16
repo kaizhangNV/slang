@@ -1,6 +1,5 @@
 #pragma once
 
-#include "slang-ir-metal-portable-ray-tracing-resources.h"
 #include "slang-ir-metal-portable-ray-tracing-stages.h"
 
 namespace Slang
@@ -25,7 +24,6 @@ VisibleAdapter createSelectedCandidateAdapter(
     const SchemaStage& stage,
     RayDataTypeCache& rayDataTypeCache,
     InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,
     DiagnosticSink* sink);

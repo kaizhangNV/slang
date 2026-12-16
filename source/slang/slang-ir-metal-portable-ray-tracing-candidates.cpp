@@ -1192,7 +1192,6 @@ static void createNativeCandidateCallback(
     const CandidateStateLayout& state,
     const RayDataHeader& header,
     InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     const TraversalRequirements& requirements,
     MetalRTGeometryKind geometry,
     UnownedStringSlice symbolName)
@@ -1347,9 +1346,10 @@ static void createNativeCandidateCallback(
     arguments.add(globals);
     if (procedural)
     {
-        auto resources = loadField(builder, rayHeader, header.candidateResourcesKey);
-        auto anyHitHandle =
-            loadField(builder, resources, candidateResources.anyHitFunctions->getKey());
+        // The trace passed &sbt.anyHitFunctions. Load that handle directly, then read
+        // the AnyHit index from the second word of the selected hit record.
+        auto anyHitTablePtr = loadField(builder, rayHeader, header.anyHitTablePtrKey);
+        auto anyHitHandle = builder.emitLoad(anyHitTablePtr);
         arguments.add(builder.emitIntrinsicInst(
             cast<IRDescriptorHandleType>(anyHitHandle->getDataType())->getResourceType(),
             kIROp_CastDescriptorHandleToResource,
@@ -1437,7 +1437,6 @@ VisibleAdapter createSelectedCandidateAdapter(
     const SchemaStage& stage,
     RayDataTypeCache& rayDataTypeCache,
     InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     UnownedStringSlice symbolName,
     bool& requiresResultTypeLowering,
     DiagnosticSink* sink)
@@ -1496,7 +1495,6 @@ VisibleAdapter createSelectedCandidateAdapter(
         state,
         rayDataTypeCache.header,
         instanceContributionLookups,
-        candidateResources,
         requirements,
         geometry,
         symbolName);

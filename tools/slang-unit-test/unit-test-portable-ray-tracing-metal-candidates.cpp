@@ -203,11 +203,12 @@ SLANG_UNIT_TEST(portableRayTracingMetalCandidatesCompileIndependently)
         else
         {
             // The selected Intersection is the native export. Its payload supplies the record
-            // stride and candidate-resource pointer, so no schema or descriptor binding is needed.
+            // stride and a pointer to the AnyHit table handle, so no SBT binding is needed.
             SLANG_CHECK(strstr(text.getBuffer(), "[[intersection(bounding_box,"));
             SLANG_CHECK(strstr(signature, "[[payload]]"));
             SLANG_CHECK(strstr(text.getBuffer(), "hitRecordStride"));
-            SLANG_CHECK(strstr(text.getBuffer(), "candidateResources"));
+            SLANG_CHECK(strstr(text.getBuffer(), "constant* anyHitTablePtr_"));
+            SLANG_CHECK(strstr(signature, "->anyHitTablePtr_"));
             SLANG_CHECK(!strstr(text.getBuffer(), "[[visible]]"));
             SLANG_CHECK(!strstr(text.getBuffer(), "intersectionShaders"));
             SLANG_CHECK(!strstr(text.getBuffer(), "candidateDescriptor"));

@@ -100,7 +100,7 @@ enum class MetalSBTEntryName : UInt
     ClosestHitVFT = 2,
     CallableVFT = 3,
     RecordBytes = 4,
-    AnyHitResource = 5,
+    AnyHitVFT = 5,
     Count,
 };
 

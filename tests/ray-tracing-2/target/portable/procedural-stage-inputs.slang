@@ -58,13 +58,25 @@ struct ProceduralIntersection : rt::IIntersectionShader
 {
     typealias Context = HitContext;
 
+    // This entry compiles without a schema. RayGeneration passes the address of the
+    // AnyHit table handle in the ray header so the callback can load it directly.
+    // METALIS: struct PortableRTRayDataHeader_
+    // METALIS: visible_function_table<uint(void thread*, uchar thread*)> constant* [[PTR:anyHitTablePtr_[0-9]+]];
     static void invoke(in rt::IntersectionInput<Context> input)
     {
         let ray = input.objectSpaceRay;
         Attributes attributes = {ray.Origin.xy};
-        // Native ReportHit carries these attributes to any-hit and closest-hit. Intersection
-        // does not receive an incoming payload/attribute parameter on D3D or Vulkan.
+        // Metal forwards the table and hit record slot to the ReportHit helper.
+        // METALIS: portableRTReportHit_{{[0-9]+}}({{.*}}visible_function_table<uint(void thread*, uchar thread*)> [[TABLE:[A-Za-z0-9_]+]], uint [[SLOT:[A-Za-z0-9_]+]],
+        // METALIS: _slang_metalReportHit<{{.*}}>({{.*}}[[TABLE]], [[SLOT]],
         input.reportHit(input.minDistance + 1, 7, attributes);
+
+        // The native wrapper supplies the table and the slot from the hit record.
+        // METALIS: intersection(bounding_box,
+        // METALIS-SAME: ProceduralIntersection_intersection(
+        // METALIS-SAME: ray_data PortableRTRayData_{{[0-9]+}}& [[RAY:rayData_[0-9]+]]
+        // METALIS: portableRTCandidateImplementation_{{[0-9]+}}({{.*}}*(&(&[[RAY]])->header)->[[PTR]],
+        // METALIS-NOT: visible]]
     }
 }
 
@@ -101,14 +113,6 @@ struct ProceduralIntersection : rt::IIntersectionShader
 // METALAH: rt_AnyHitInput_ignoreHit_{{[0-9]+}}();
 // METALAH: visible]] uint ProceduralAnyHit_anyhit(void thread* candidateState_
 // METALAH: ProceduralAnyHit_invoke_{{[0-9]+}}({{.*}}->payload
-// ReportHit's IR wrapper calls the prelude with the supplied any-hit table slot.
-// METALIS: portableRTReportHit_{{[0-9]+}}({{.*}}visible_function_table<uint(void thread*, uchar thread*)> [[TABLE:[A-Za-z0-9_]+]], uint [[SLOT:[A-Za-z0-9_]+]],
-// METALIS: _slang_metalReportHit<{{.*}}>({{.*}}[[TABLE]], [[SLOT]],
-// METALIS: intersection(bounding_box,
-// METALIS-SAME: ProceduralIntersection_intersection(
-// METALIS-SAME: ray_data PortableRTRayData_{{[0-9]+}}& rayData_
-// METALIS: candidateResources_
-// METALIS-NOT: visible]]
 
 // OptiX consumes custom attributes as registers and provides builtins through intrinsics.
 // CUDACH-DAG: optixGetInstanceId()

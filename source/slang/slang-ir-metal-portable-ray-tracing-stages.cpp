@@ -1,6 +1,7 @@
 #include "slang-ir-metal-portable-ray-tracing-stages.h"
 
 #include "slang-ir-metal-portable-ray-tracing-candidates.h"
+#include "slang-ir-metal-portable-ray-tracing-resources.h"
 #include "slang-ir-portable-ray-tracing-util.h"
 #include "slang-ir-util.h"
 #include "slang-target-program.h"
@@ -12,9 +13,7 @@ namespace PortableRT
 namespace Metal
 {
 
-RayDataHeader createRayDataHeader(
-    IRModule* module,
-    const MetalRTCandidateResources& candidateResources)
+RayDataHeader createRayDataHeader(IRModule* module)
 {
     IRBuilder builder(module);
     builder.setInsertInto(module);
@@ -38,9 +37,9 @@ RayDataHeader createRayDataHeader(
             builder.getDefaultBufferLayoutType()),
         "records");
     result.instanceContributionMetadataKey = addField(uintPointer, "instanceContributionMetadata");
-    result.candidateResourcesKey = addField(
-        builder.getPtrType(candidateResources.type, AddressSpace::Uniform),
-        "candidateResources");
+    result.anyHitTablePtrKey = addField(
+        builder.getPtrType(getAnyHitTableHandleType(builder), AddressSpace::Uniform),
+        "anyHitTablePtr");
     result.sbtOffsetKey = addField(uintType, "sbtOffset");
     result.sbtStrideKey = addField(uintType, "sbtStride");
     result.hitRecordStrideKey = addField(uintType, "hitRecordStride");
@@ -876,7 +875,6 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
     List<IRFunc*>& entryPoints,
     PortableRT::Metal::RayDataTypeCache& rayDataTypeCache,
     PortableRT::Metal::InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     const PortableRT::Metal::InvocationContexts& invocationContexts,
     bool& requiresResultTypeLowering,
     DiagnosticSink* sink)
@@ -941,7 +939,6 @@ List<PortableRT::Metal::VisibleAdapter> createMetalStageAdapters(
                 stage,
                 rayDataTypeCache,
                 instanceContributionLookups,
-                candidateResources,
                 symbolName,
                 requiresResultTypeLowering,
                 sink);

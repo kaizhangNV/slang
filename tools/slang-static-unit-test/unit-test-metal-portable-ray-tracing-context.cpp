@@ -224,8 +224,8 @@ SLANG_UNIT_TEST(metalPortableSharedResourceLayoutOrder)
 }
 
 // A native candidate binds the complete component buffer set for an independently compiled
-// AnyHit provider, including buffers its own body does not read. The candidate-resource view
-// arrives through ray data, so there is no additional descriptor buffer binding.
+// AnyHit provider, including buffers its own body does not read. The ray header carries the
+// address of the AnyHit handle, so the callback needs no extra binding for the SBT.
 SLANG_UNIT_TEST(metalPortableIntersectionGlobalBuffers)
 {
     StaticUnitTestEnv env(unitTestContext);

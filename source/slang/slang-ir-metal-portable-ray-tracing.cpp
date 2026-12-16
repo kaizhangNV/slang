@@ -21,10 +21,10 @@ using namespace PortableRT::Metal;
 
 /// Compiler-side description of one fixed TraceProgramDescriptor specialization. Lowering
 /// uses it to generate the Metal argument-buffer type and the code that reads it.
-/// The host supplies six eight-byte fields in that buffer: tables, miss/closest-hit/callable
-/// VFTs, records, and inline candidateResources. tables[rayType] selects native callbacks. The hit
-/// record's first two uints independently select closest-hit and procedural AnyHit VFT slots;
-/// neither slot is a schema ordinal. All records retain a 16-byte header before application data.
+/// The host supplies six eight-byte handles for the IFT array, record buffer and four VFTs.
+/// tables[rayType] selects native callbacks. The first two words in each hit record select
+/// the ClosestHit and procedural AnyHit VFT slots. The host assigns these slots independently
+/// of schema order. Application data follows the 16-byte record header.
 struct TraceProgramDescriptor : RefObject
 {
     // The specialized IR type that Metal lowering must replace. For example, every parameter
@@ -247,7 +247,6 @@ void createDescriptorResources(
     IRModule* module,
     TraceProgramDescriptor& programDescriptor,
     InstanceContributionLookupCache& instanceContributionLookups,
-    const MetalRTCandidateResources& candidateResources,
     const InvocationContexts& invocationContexts)
 {
     IRBuilder builder(module);
@@ -258,8 +257,7 @@ void createDescriptorResources(
         programDescriptor.maxLevels,
         getInvocationFunctionSignature(builder, invocationContexts.miss),
         getInvocationFunctionSignature(builder, invocationContexts.closestHit),
-        getInvocationFunctionSignature(builder, invocationContexts.callable),
-        candidateResources);
+        getInvocationFunctionSignature(builder, invocationContexts.callable));
     // If the AS has the instancing tag, synthesize the instance contribution lookup function.
     // Metal also supports a one-level BVH called a primitive AS, which has no instances.
     if (programDescriptor.tags & UInt(MetalRTTag::Instancing))
@@ -286,6 +284,24 @@ IRInst* loadResource(IRBuilder& builder, IRInst* descriptor, IRStructField* fiel
             &value);
     }
     return value;
+}
+
+/// Trace and CallShader use byte offsets from the same record directory. Get the address
+/// of its first word so both dispatches can read section offsets and locate record data.
+IRInst* loadRecordBytes(IRBuilder& builder, IRInst* descriptor, const MetalSBTLayout& sbtLayout)
+{
+    auto recordBuffer =
+        loadResource(builder, descriptor, sbtLayout.getEntry(MetalSBTEntryName::RecordBytes));
+    auto uintType = builder.getUIntType();
+    auto ptrType = builder.getPtrType(
+        uintType,
+        AccessQualifier::Read,
+        AddressSpace::Global,
+        builder.getDefaultBufferLayoutType());
+    return builder.emitRWStructuredBufferGetElementPtr(
+        ptrType,
+        recordBuffer,
+        builder.getIntValue(uintType, 0));
 }
 
 /// Expands the trace boundary, leaving traversal and the post-trace choice explicit for emission.
@@ -315,7 +331,8 @@ void lowerTrace(
             trace->getDescriptor(),
             programDescriptor.sbtLayout.getEntry(role));
     };
-    auto recordBytes = load(MetalSBTEntryName::RecordBytes);
+    auto recordBytes =
+        loadRecordBytes(builder, trace->getDescriptor(), programDescriptor.sbtLayout);
     // The native AS and its metadata are loaded from the same selected argument buffer.
     // For example, choosing between two AS values must also choose between their contribution
     // arrays, even when both traces share one program descriptor and its shader records.
@@ -352,14 +369,16 @@ void lowerTrace(
     builder.emitStore(
         builder.emitFieldAddress(header, headerType.hitRecordStrideKey),
         builder.getIntValue(builder.getUIntType(), programDescriptor.hitStride));
-    auto candidateField = programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::AnyHitResource);
-    auto candidateAddress = builder.emitFieldAddress(
-        builder.getPtrType(candidateField->getFieldType(), AddressSpace::Uniform),
+    // ReportHit may call procedural AnyHit. Pass &sbt.anyHitFunctions so a separately
+    // compiled Intersection shader can load the table without knowing the schema.
+    auto anyHitField = programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::AnyHitVFT);
+    auto anyHitTablePtr = builder.emitFieldAddress(
+        builder.getPtrType(anyHitField->getFieldType(), AddressSpace::Uniform),
         trace->getDescriptor(),
-        candidateField->getKey());
+        anyHitField->getKey());
     builder.emitStore(
-        builder.emitFieldAddress(header, headerType.candidateResourcesKey),
-        candidateAddress);
+        builder.emitFieldAddress(header, headerType.anyHitTablePtrKey),
+        anyHitTablePtr);
     auto time = trace->getOperandCount() == 13 ? trace->getTime()
                                                : builder.getFloatValue(builder.getFloatType(), 0);
     builder.emitStore(
@@ -394,19 +413,24 @@ void lowerTrace(
     //
     //     struct PortableRTDescriptorResources
     //     {
-    //         Ptr<PortableRTIFTEntry, Access::Read, AddressSpace::Device> tables;
+    //         DescriptorHandle<StructuredBuffer<PortableRTIFTEntry>> tables;
     //
     //         IFT getIFT(uint rayType)
     //         {
-    //             DescriptorHandle<IFT> tableHandle = tables[rayType].table;
+    //             DescriptorHandle<IFT> tableHandle = (*tables)[rayType].table;
     //             return *tableHandle;
     //         }
     //     }
     auto tables = load(MetalSBTEntryName::IFTArray);
-    auto tableEntry = builder.emitGetOffsetPtr(tables, trace->getSbtOffset());
-    auto tableHandle = builder.emitLoad(builder.emitFieldAddress(
+    IRInst* tableArgs[] = {tables, trace->getSbtOffset()};
+    auto tableEntry = builder.emitIntrinsicInst(
+        programDescriptor.sbtLayout.iftEntry.type,
+        kIROp_StructuredBufferLoad,
+        SLANG_COUNT_OF(tableArgs),
+        tableArgs);
+    auto tableHandle = builder.emitFieldExtract(
         tableEntry,
-        programDescriptor.sbtLayout.iftEntry.handleField->getKey()));
+        programDescriptor.sbtLayout.iftEntry.handleField->getKey());
     // This cast implements *tableHandle above. It gives the stored GPU resource ID the
     // IFT type that intersect() expects. Metal emits the table field access directly.
     auto table = builder.emitIntrinsicInst(
@@ -475,10 +499,7 @@ void lowerCallable(
     IRBuilder builder(module);
     builder.setInsertBefore(call);
     auto descriptor = call->getDescriptor();
-    auto recordBytes = loadResource(
-        builder,
-        descriptor,
-        programDescriptor.sbtLayout.getEntry(MetalSBTEntryName::RecordBytes));
+    auto recordBytes = loadRecordBytes(builder, descriptor, programDescriptor.sbtLayout);
     auto uint3 = builder.getVectorType(builder.getUIntType(), 3);
     auto index = builder.emitIntrinsicInst(uint3, kIROp_MetalRTGetDispatchRaysIndex, 0, nullptr);
     auto dimensions =
@@ -627,11 +648,9 @@ void lowerMetalPortableRayTracing(
     // the portable contract. The AS argument-buffer conversion below replaces those types.
     // Do this before collecting dispatches because candidate wrappers can clone shader bodies.
     IRBuilder builder(module);
-    auto candidateResources =
-        createMetalRTCandidateResources(module, getAnyHitFunctionSignature(builder));
     InstanceContributionLookupCache instanceContributionLookups;
     RayDataTypeCache rayDataTypeCache;
-    rayDataTypeCache.header = createRayDataHeader(module, candidateResources);
+    rayDataTypeCache.header = createRayDataHeader(module);
     auto invocationContexts = createInvocationContexts(module);
     // Selected stage exports own the native candidate callbacks. A tracing entry selects the
     // host's IFT to invoke them during traversal.
@@ -641,7 +660,6 @@ void lowerMetalPortableRayTracing(
         entryPoints,
         rayDataTypeCache,
         instanceContributionLookups,
-        candidateResources,
         invocationContexts,
         requiresResultTypeLowering,
         sink);
@@ -719,7 +737,6 @@ void lowerMetalPortableRayTracing(
             module,
             *pair.second,
             instanceContributionLookups,
-            candidateResources,
             invocationContexts);
 
     // 3. Replace TraceRay and CallShader with MetalRTTraceDispatch and MetalRTCallDispatch.
