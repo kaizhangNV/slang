@@ -1763,9 +1763,6 @@ struct LoweredElementTypeContext
                     break;
                 }
             }
-            auto structBuffer = as<IRHLSLStructuredBufferTypeBase>(globalInst);
-            if (structBuffer)
-                elementType = structBuffer->getElementType();
             else if (auto constBuffer = as<IRUniformParameterGroupType>(globalInst))
                 elementType = constBuffer->getElementType();
             else if (auto storageBuffer = as<IRGLSLShaderStorageBufferType>(globalInst))
@@ -1774,25 +1771,37 @@ struct LoweredElementTypeContext
             if (as<IRTextureBufferType>(globalInst))
                 continue;
 
-            // elementType is null when globalInst doesn't match any
-            // buffer or pointer category above.
-            if (!elementType)
+            auto structBuffer = as<IRHLSLStructuredBufferTypeBase>(globalInst);
+            if (!structBuffer && !elementType)
                 continue;
 
             auto bufferType = cast<IRType>(globalInst);
             auto config = getTypeLoweringConfigForBuffer(target, bufferType);
             if (structBuffer)
             {
-                // StructuredBufferGetDimensions needs the element size even if no fields change.
+                elementType = structBuffer->getElementType();
+
+                // Create size and alignment decoration for potential use
+                // in `StructuredBufferGetDimensions`, even if no fields need lowering.
                 IRSizeAndAlignment sizeAlignment;
                 getSizeAndAlignment(
                     target->getTargetReq(),
                     config.getLayoutRule(),
                     elementType,
                     &sizeAlignment);
+                SLANG_UNUSED(sizeAlignment);
             }
-            if (leafTypeLoweringPolicy->needsElementLowering(elementType, config))
-                bufferTypeInsts.add(BufferTypeInfo{bufferType, elementType, config});
+
+            // Ask the policy whether this element type contains fields
+            // it wants to lower. This is a virtual call so that policies
+            // can define their own discovery criteria (e.g., the Metal
+            // pointer policy recurses through structs/arrays looking for
+            // pointer fields, while the base class checks for the
+            // historical set of struct/matrix/array/bool).
+            //
+            if (!leafTypeLoweringPolicy->needsElementLowering(elementType, config))
+                continue;
+            bufferTypeInsts.add(BufferTypeInfo{bufferType, elementType, config});
         }
 
         List<IRCastStorageToLogicalBase*> castInstWorkList;
