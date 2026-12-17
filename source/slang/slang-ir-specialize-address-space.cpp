@@ -66,28 +66,6 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         IRFunc* getFunc() const { return func; }
         ArrayView<AddressSpace> getArgAddrSpaces() const { return argAddrSpaces.getArrayView(); }
 
-        bool canReuseOriginal() const
-        {
-            // Processing the body can change the address space of a pointer result. Keep
-            // that change on a clone so other uses retain the original signature.
-            if (as<IRPtrTypeBase>(func->getResultType()))
-                return false;
-
-            Index index = 0;
-            for (auto param : func->getParams())
-            {
-                auto space = argAddrSpaces[index++];
-                if (auto ptr = as<IRPtrTypeBase>(param->getFullType()))
-                {
-                    if (!ptr->hasAddressSpace() || ptr->getAddressSpace() != space)
-                        return false;
-                }
-                else if (space != AddressSpace::Generic)
-                    return false;
-            }
-            return true;
-        }
-
         FuncSpecializationKey() = default;
 
         FuncSpecializationKey(IRFunc* func, List<AddressSpace> argAddrSpaces)
@@ -146,20 +124,13 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
         return func;
     }
 
-    // Reuse the original function when its signature needs no specialization. Otherwise
-    // clone it and record the original so later calls can reuse the same clone.
+    // Clones `key.getFunc()` with its pointer parameters retyped to the key's address spaces,
+    // records the clone in `functionSpecializations` (under `key`) and in `specializationOrigin`,
+    // and returns it. `key.getFunc()` must be an unspecialized function, never a clone.
     IRFunc* specializeFunc(const FuncSpecializationKey& key)
     {
         auto func = key.getFunc();
         SLANG_ASSERT(!specializationOrigin.containsKey(func));
-        // For example, Metal trace dispatch retains the original instance lookup function.
-        // Cloning it for a callback that passes the same device pointer would emit both copies.
-        if (key.canReuseOriginal())
-        {
-            functionSpecializations[key] = func;
-            return func;
-        }
-
         IRCloneEnv cloneEnv;
         IRBuilder builder(module);
 
@@ -702,9 +673,11 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             }
             if (auto func = as<IRFunc>(globalInst))
             {
-                // Visible and intersection functions are reached through Metal tables, not an
-                // IRCall. Their native parameters must seed address-space propagation just as
-                // source shader entries do, including device buffers read by retained helpers.
+                // Metal's generated VFT and IFT functions have no IREntryPointDecoration.
+                // Metal calls them indirectly, so following direct calls from RayGeneration
+                // would miss them. Start address-space propagation at these functions and
+                // standalone stages too. For example, if Miss passes a device pointer to a
+                // helper, we need to specialize the helper for that address space.
                 if (func->findDecoration<IREntryPointDecoration>() ||
                     func->findDecoration<IRMetalVisibleFunctionDecoration>() ||
                     func->findDecoration<IRMetalIntersectionFunctionDecoration>() ||

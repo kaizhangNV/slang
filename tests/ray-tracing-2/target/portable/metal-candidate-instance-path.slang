@@ -51,6 +51,8 @@ struct AnyHit : rt::IAnyHitShader
     typealias Context = HitContext;
     // Even when compiled separately, AnyHit needs the instance path to find its SBT record.
     // PROVIDER-DAG: portableRTInstanceContribution
+    // In a combined program, AnyHit gets the scene's metadata from the ray header.
+    // COMBINED-DAG: = portableRTInstanceContribution_{{[0-9]+}}({{.*}}instanceContributionMetadata_
 
     static void invoke(in rt::AnyHitInput<Context> input)
     {
@@ -97,11 +99,9 @@ void RayGeneration()
     // MULTI-DAG: uint nodeOrContribution{{[^=]*}} = 0U;
     // MULTI-DAG: *(instanceContributionMetadata{{.*}} + (nodeOrContribution{{.*}} +
 
-    // AnyHit and the committed hit both walk the instance path to find the same record.
-    // When compiled together they should call the same lookup function.
+    // RayGeneration uses the committed hit's full instance path to find its SBT record.
     // COMBINED-DAG: uint [[LOOKUP:portableRTInstanceContribution_[0-9]+]]({{.*}}metal::array_ref<uint>
     // COMBINED-DAG: _slang_hit_record_index = [[LOOKUP]](
-    // COMBINED-DAG: = [[LOOKUP]]({{.*}}instanceContributionMetadata_
     tracer.trace(ray, scene, program, payload);
     output[0] = payload;
 }
