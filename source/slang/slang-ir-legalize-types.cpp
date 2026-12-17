@@ -122,6 +122,7 @@ static void registerLegalizedValue(
 struct IRGlobalParamInfo
 {
     IRFunc* originatingEntryPoint = nullptr;
+    IRInst* metalRTResourceLayoutIndex = nullptr;
 };
 
 static LegalVal declareVars(
@@ -2859,6 +2860,7 @@ static void cloneDecorationToVar(IRInst* srcInst, IRInst* varInst)
         case kIROp_UserTypeNameDecoration:
         case kIROp_SemanticDecoration:
         case kIROp_MemoryQualifierSetDecoration:
+        case kIROp_MetalRTGlobalResourceContextDecoration:
             cloneDecoration(decoration, varInst);
             break;
 
@@ -2919,6 +2921,33 @@ static LegalVal declareSimpleVar(
                 builder->addEntryPointParamDecoration(
                     globalParam,
                     globalParamInfo->originatingEntryPoint);
+            }
+
+            // RayGeneration passes a pointer to MetalSharedGlobalResources to a separately compiled
+            // Miss shader. Both shaders must agree on the offset of every field. The earlier
+            // preserveMetalRTGlobalResources pass gives each shared global a stable ordering
+            // index in IRMetalRTSharedGlobalResourceDecoration and keeps it alive.
+            //
+            // For example, RayGeneration may use only parameters.program and Miss may read
+            // only parameters.scale.
+            //
+            //     struct Parameters { rt::TraceProgramDescriptor<Schema, 1> program; float scale; }
+            //     ConstantBuffer<Parameters> parameters;
+            //
+            // Slang's existing resource legalization pass already splits resource fields from
+            // ordinary data. Here it produces a constant buffer for scale and an SBT argument
+            // buffer for program. The Metal RT code below preserves both decorations on each
+            // new binding. In the later `introduceExplicitGlobalContext` pass,
+            // `orderSharedGlobalParameters` uses the shared index to group these two bindings
+            // together. Since both are buffers in the same space, it sorts them by binding index.
+            // KeepAlive prevents each compilation from dropping the field the other shader uses.
+            if (globalParamInfo->metalRTResourceLayoutIndex)
+            {
+                builder->addDecoration(
+                    globalParam,
+                    kIROp_MetalRTSharedGlobalResourceDecoration,
+                    globalParamInfo->metalRTResourceLayoutIndex);
+                builder->addKeepAliveDecoration(globalParam);
             }
 
             irVar = globalParam;
@@ -3678,6 +3707,9 @@ static LegalVal legalizeGlobalParam(
             LegalVarChainLink varChain(LegalVarChain(), varLayout);
 
             IRGlobalParamInfo globalParamInfo;
+            if (auto resource =
+                    irGlobalParam->findDecoration<IRMetalRTSharedGlobalResourceDecoration>())
+                globalParamInfo.metalRTResourceLayoutIndex = resource->getOperand(0);
             if (auto entryPointParamDecoration =
                     irGlobalParam->findDecoration<IREntryPointParamDecoration>())
             {

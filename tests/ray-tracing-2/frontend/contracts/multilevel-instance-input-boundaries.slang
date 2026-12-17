@@ -2,21 +2,9 @@
 
 import slang.raytracing.portable;
 
-struct PortableTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
-struct MultiLevelTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<3>;
-    typealias Motion = rt::NoMotion;
-}
-
 struct PortableContext : rt::IHitContext
 {
-    typealias TraceContext = PortableTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = void;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
@@ -24,14 +12,14 @@ struct PortableContext : rt::IHitContext
 
 struct MultiLevelContext : rt::IHitContext
 {
-    typealias TraceContext = MultiLevelTraceContext;
+    typealias AS = rt::MultiLevelAccelerationStructure<3>;
     typealias Payload = void;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;
 }
 
 // The path accessors are specific to multilevel contexts on all three hit inputs.
-[require(closesthit)]
+[require(portable_closesthit)]
 void checkPortableClosestHit(rt::ClosestHitInput<PortableContext> input)
 {
     let limit = input.maxInstanceCount;
@@ -56,7 +44,7 @@ void checkPortableClosestHit(rt::ClosestHitInput<PortableContext> input)
 */
 }
 
-[require(anyhit)]
+[require(portable_anyhit)]
 void checkPortableAnyHit(rt::AnyHitInput<PortableContext> input)
 {
     let limit = input.maxInstanceCount;
@@ -81,7 +69,7 @@ void checkPortableAnyHit(rt::AnyHitInput<PortableContext> input)
 */
 }
 
-[require(intersection)]
+[require(portable_intersection)]
 void checkPortableIntersection(rt::IntersectionInput<PortableContext> input)
 {
     let limit = input.maxInstanceCount;
@@ -107,7 +95,7 @@ void checkPortableIntersection(rt::IntersectionInput<PortableContext> input)
 }
 
 // No instance level is silently selected for the existing scalar properties.
-[require(closesthit)]
+[require(portable_closesthit)]
 void checkMultiLevelScalars(rt::ClosestHitInput<MultiLevelContext> input)
 {
     let index = input.instanceIndex;
@@ -122,8 +110,8 @@ void checkMultiLevelScalars(rt::ClosestHitInput<MultiLevelContext> input)
 */
 }
 
-// A miss has no hit path, even when its trace context uses multilevel traversal.
-[require(miss)]
+// A miss has no hit path, even when the ray traverses a multilevel AS.
+[require(portable_miss)]
 void checkMiss(rt::MissInput<MultiLevelContext> input)
 {
     let limit = input.maxInstanceCount;

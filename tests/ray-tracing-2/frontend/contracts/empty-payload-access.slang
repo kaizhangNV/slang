@@ -6,15 +6,9 @@ import slang.raytracing.portable;
 struct EmptyPayload
 {}
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = EmptyPayload;
     typealias Record = void;
 }

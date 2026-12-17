@@ -4,6 +4,68 @@
 namespace Slang
 {
 
+// The compiler preserves the names of the CandidateState and ray_data fields used below.
+const char* MetalSourceEmitter::kMetalBuiltinPreludeReportHit = R"(
+template<typename Attributes>
+inline void _slang_commitHitAttributes(
+    ray_data uchar* destination,
+    const thread Attributes* attributes)
+{
+    __builtin_memcpy(destination, attributes, sizeof(Attributes));
+}
+
+// Empty source attributes have no storage. Their address is a null void pointer.
+inline void _slang_commitHitAttributes(ray_data uchar*, const thread void*)
+{
+}
+
+template<typename Attributes, typename State>
+inline uint _slang_metalReportHit(
+    thread State* state,
+    thread uchar* globals,
+    metal::visible_function_table<uint(thread void*, thread uchar*)> anyHitFunctions,
+    uint anyHitIndex,
+    float distance,
+    uint hitKind,
+    const thread Attributes* attributes)
+{
+    // These values are the fixed AnyHit return contract (CandidateExit in candidate lowering).
+    constexpr uint accept = 0;
+    constexpr uint ignore = 1;
+    constexpr uint endSearch = 2;
+
+    // Reject before changing any state. This comparison also rejects a NaN distance or limit.
+    if (!(distance >= state->minDistance && distance <= state->currentMax))
+        return ignore;
+
+    state->candidateDistance = distance;
+    state->candidateHitKind = hitKind;
+
+    uint decision = accept;
+    if (anyHitIndex != 0xffffffffu && !state->opaque)
+    {
+        // AnyHit reads this report's attributes during the call. The caller owns their storage.
+        state->candidateAttributes = attributes;
+        decision = anyHitFunctions[anyHitIndex](static_cast<thread void*>(state), globals);
+    }
+
+    // Keep AnyHit's payload writes, but leave the previously accepted hit unchanged.
+    if (decision == ignore)
+        return ignore;
+
+    // Commit before returning EndSearch so the native callback returns this accepted hit.
+    state->accepted = true;
+    state->currentMax = distance;
+    _slang_commitHitAttributes(&state->rayData->committedAttributes[0], attributes);
+    state->rayData->header.customHitKind = hitKind;
+
+    constexpr uint acceptFirstHitFlag = 0x4u;
+    if (decision == endSearch || (state->rayFlags & acceptFirstHitFlag) != 0)
+        return endSearch;
+    return accept;
+}
+)";
+
 const char* MetalSourceEmitter::kMetalBuiltinPreludeMatrixCompMult = R"(
 template<typename T, int A, int B>
 matrix<T,A,B> _slang_matrixCompMult(matrix<T,A,B> m1, matrix<T,A,B> m2)

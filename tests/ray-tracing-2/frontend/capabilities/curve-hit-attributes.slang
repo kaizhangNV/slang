@@ -7,12 +7,6 @@
 
 import slang.raytracing.portable;
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct Payload
 {
     float value;
@@ -20,7 +14,7 @@ struct Payload
 
 struct CurveContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = ::Payload;
     typealias Primitive = rt::CurvePrimitive;
     typealias Record = void;

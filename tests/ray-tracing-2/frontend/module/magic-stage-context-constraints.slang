@@ -20,15 +20,9 @@ interface IRefinedStage : first::IBackgroundStage
     __constraint Context : IRefinedPayloadContext;
 }
 
-struct Traversal : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct SharedContext : IExtra, IRefinedPayloadContext
 {
-    typealias TraceContext = Traversal;
+    typealias AS = rt::AccelerationStructure;
     typealias Record = void;
     typealias Payload = uint;
 }

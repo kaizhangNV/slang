@@ -13,15 +13,9 @@ struct TestPayload {}
 struct TestRecord {}
 struct Attributes {}
 
-struct TestTraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Primitive = rt::BoundingBoxPrimitive<Attributes>;
     typealias Record = TestRecord;
@@ -29,14 +23,14 @@ struct HitContext : rt::IHitContext
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias Payload = TestPayload;
     typealias Record = TestRecord;
 }
 
 struct CallableContext : rt::ICallableContext
 {
-    typealias TraceContext = TestTraceContext;
+    typealias AS = rt::AccelerationStructure;
     typealias CallableData = uint;
     typealias Record = TestRecord;
 }

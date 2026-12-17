@@ -673,7 +673,15 @@ struct AddressSpaceContext : public AddressSpaceSpecializationContext
             }
             if (auto func = as<IRFunc>(globalInst))
             {
-                if (func->findDecoration<IREntryPointDecoration>())
+                // Metal's generated VFT and IFT functions have no IREntryPointDecoration.
+                // Metal calls them indirectly, so following direct calls from RayGeneration
+                // would miss them. Start address-space propagation at these functions and
+                // standalone stages too. For example, if Miss passes a device pointer to a
+                // helper, we need to specialize the helper for that address space.
+                if (func->findDecoration<IREntryPointDecoration>() ||
+                    func->findDecoration<IRMetalVisibleFunctionDecoration>() ||
+                    func->findDecoration<IRMetalIntersectionFunctionDecoration>() ||
+                    func->findDecoration<IRMetalRTStandaloneStageDecoration>())
                     workList.add(func);
             }
         }

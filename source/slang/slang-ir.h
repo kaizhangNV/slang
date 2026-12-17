@@ -2246,11 +2246,11 @@ public:
     // Adding an IR instruction requires a new writer version. Earlier modules can remain
     // supported when their AST and IR representations are compatible with the reader.
     //
-    // The structural ray-tracing stage and descriptor AST classes shift the sequential
-    // `ASTNodeType` values, so version-37 modules would decode later nodes as different classes.
-    // Version 38 also adds the trace-program descriptor and Metal trace IR instructions.
-    const static UInt k_minSupportedModuleVersion = 38;
-    const static UInt k_maxSupportedModuleVersion = 38;
+    // Version 41 stores portable ray motion on the acceleration-structure type and removes
+    // the separate motion operands from trace descriptors and stage input decorations.
+    // The old operand positions and associated-type requirement keys are incompatible.
+    const static UInt k_minSupportedModuleVersion = 41;
+    const static UInt k_maxSupportedModuleVersion = 41;
     static_assert(k_minSupportedModuleVersion <= k_maxSupportedModuleVersion);
 
     /// Returns whether `version` is in the inclusive range this compiler can load.

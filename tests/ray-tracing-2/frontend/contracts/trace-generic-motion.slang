@@ -17,10 +17,10 @@
 import slang.raytracing.portable;
 
 void traceEnabled<Schema : rt::ITraceProgramSchema, Payload>(
-    Schema.TraceContext.AccelerationStructure scene,
-    rt::TraceProgramDescriptor<Schema> program,
+    Schema.AS scene,
+    rt::TraceProgramDescriptor<Schema, 1> program,
     inout Payload payload)
-    where Schema.TraceContext.Motion : rt::IEnabledRayMotion
+    where Schema.AS.Motion : rt::IEnabledRayMotion
 {
     rt::RayTracer<Schema> tracer;
     tracer.trace({}, scene, program, payload);
@@ -32,15 +32,9 @@ struct Payload
     uint value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::TEST_MOTION;
-}
-
 struct Schema : rt::ITraceProgramSchema
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure<rt::TEST_MOTION>;
     typealias HitGroups = rt::EmptyHitGroupList;
     typealias MissShaders = rt::EmptyMissShaderList;
     typealias CallableShaders = rt::EmptyCallableShaderList;
@@ -48,13 +42,13 @@ struct Schema : rt::ITraceProgramSchema
 
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = rt::AccelerationStructure<rt::TEST_MOTION>;
     typealias Payload = ::Payload;
     typealias Record = void;
 }
 
-rt::AccelerationStructure scene;
-rt::TraceProgramDescriptor<Schema> program;
+rt::AccelerationStructure<rt::TEST_MOTION> scene;
+rt::TraceProgramDescriptor<Schema, 1> program;
 
 struct TestMiss : rt::IMissShader
 {

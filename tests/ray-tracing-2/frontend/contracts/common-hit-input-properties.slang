@@ -17,19 +17,15 @@ struct Payload
     float value;
 }
 
-struct TraceContext : rt::ITraceContext
-{
 #ifdef TEST_MULTILEVEL_DEPTH
-    typealias AccelerationStructure = rt::MultiLevelAccelerationStructure<TEST_MULTILEVEL_DEPTH>;
+typealias SceneAS = rt::MultiLevelAccelerationStructure<TEST_MULTILEVEL_DEPTH>;
 #else
-    typealias AccelerationStructure = rt::AccelerationStructure;
+typealias SceneAS = rt::AccelerationStructure;
 #endif
-    typealias Motion = rt::NoMotion;
-}
 
 struct HitContext : rt::IHitContext
 {
-    typealias TraceContext = ::TraceContext;
+    typealias AS = SceneAS;
     typealias Payload = ::Payload;
     typealias Primitive = rt::BoundingBoxPrimitive<float2>;
     typealias Record = void;

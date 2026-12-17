@@ -3,15 +3,9 @@
 import slang.raytracing.portable;
 import magic_stage_library;
 
-struct Traversal : rt::ITraceContext
-{
-    typealias AccelerationStructure = rt::AccelerationStructure;
-    typealias Motion = rt::NoMotion;
-}
-
 struct MissContext : rt::IPayloadContext
 {
-    typealias TraceContext = Traversal;
+    typealias AS = rt::AccelerationStructure;
     typealias Record = void;
     typealias Payload = uint;
 }
